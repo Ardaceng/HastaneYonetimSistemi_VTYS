@@ -1,0 +1,381 @@
+﻿using System;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using HastaneYonetimSistemi.Helpers;
+
+namespace HastaneYonetimSistemi.Modules
+{
+    public class UcRandevu : UserControl
+    {
+        private DataTable dtRandevular;
+        private DataGridView dgvRandevular;
+        private TextBox txtAra, txtHastaTc, txtHastaAdSoyad;
+        private ComboBox cmbPoliklinik, cmbDoktor, cmbSaat, cmbDurum;
+        private DateTimePicker dtpTarih;
+        private int seciliId = -1;
+
+        public UcRandevu()
+        {
+            this.BackColor = ThemeColors.ContentBg;
+            InitDummyData();
+            BuildUI();
+            dgvRandevular.DataSource = dtRandevular;
+        }
+
+        // =========================================================================
+        // 1. GEÇİCİ VERİLER (İLERİDE SQL SELECT SORGULARI BURAYA YAZILACAK)
+        // =========================================================================
+        private void InitDummyData()
+        {
+            // TODO [SQL - SELECT]: Veritabanına geçildiğinde randevu listesini çekmek için:
+            // SELECT r.randevu_id, k.tc_kimlik, (k.ad || ' ' || k.soyad) AS hasta_ad_soyad,
+            //        p.poliklinik_adi, (d_kisi.ad || ' ' || d_kisi.soyad) AS doktor_adi,
+            //        r.randevu_tarihi, r.randevu_saati, r.durum
+            // FROM randevular r
+            // JOIN hastalar h ON r.hasta_id = h.hasta_id
+            // JOIN kisiler k ON h.hasta_id = k.kisi_id
+            // JOIN doktorlar d ON r.doktor_id = d.doktor_id
+            // JOIN kisiler d_kisi ON d.doktor_id = d_kisi.kisi_id
+            // JOIN poliklinikler p ON d.poliklinik_id = p.poliklinik_id;
+
+            dtRandevular = new DataTable();
+            dtRandevular.Columns.Add("ID", typeof(int));
+            dtRandevular.Columns.Add("Hasta TC", typeof(string));
+            dtRandevular.Columns.Add("Hasta Ad Soyad", typeof(string));
+            dtRandevular.Columns.Add("Poliklinik", typeof(string));
+            dtRandevular.Columns.Add("Doktor", typeof(string));
+            dtRandevular.Columns.Add("Tarih", typeof(string));
+            dtRandevular.Columns.Add("Saat", typeof(string));
+            dtRandevular.Columns.Add("Durum", typeof(string));
+
+            // Başlangıç için örnek randevu kayıtları
+            dtRandevular.Rows.Add(1, "12907520331", "Ahmet Yılmaz", "Kardiyoloji", "Dr. Ali Arda Dilek", DateTime.Today.ToString("yyyy-MM-dd"), "09:30", "Bekliyor");
+            dtRandevular.Rows.Add(2, "24567891234", "Zeynep Kaya", "Dahiliye (İç Hastalıkları)", "Dr. Yusuf Sunav", DateTime.Today.ToString("yyyy-MM-dd"), "10:30", "Tamamlandı");
+            dtRandevular.Rows.Add(3, "35678901235", "Mehmet Demir", "Ortopedi", "Dr. Oktay Sürmeli", DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"), "14:00", "Bekliyor");
+        }
+
+        // =========================================================================
+        // 2. EKRAN TASARIMI (UcHastaKabul İLE AYNI ŞABLON)
+        // =========================================================================
+        private void BuildUI()
+        {
+            // --- ÜST BAŞLIK ALANI ---
+            var pnlHeader = new Panel { Dock = DockStyle.Top, Height = 55 };
+            var lblTitle = new Label
+            {
+                Text = "RANDEVU İŞLEMLERİ",
+                Font = new Font("Segoe UI", 16, FontStyle.Bold),
+                ForeColor = ThemeColors.TextDark,
+                AutoSize = true,
+                Location = new Point(0, 10)
+            };
+
+            var btnYeni = CreateActionButton("Yeni Randevu", ThemeColors.DarkButton, 150, 38);
+            btnYeni.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnYeni.Location = new Point(pnlHeader.Width - 155, 8);
+            btnYeni.Click += (s, e) => FormuTemizle();
+
+            pnlHeader.Controls.AddRange(new Control[] { lblTitle, btnYeni });
+
+            // --- ARAMA ÇUBUĞU ---
+            var pnlSearch = new Panel { Dock = DockStyle.Top, Height = 50 };
+            var lblAra = new Label { Text = "Hasta TC Ara:", Font = new Font("Segoe UI", 10), AutoSize = true, Location = new Point(0, 14) };
+            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(115, 11), MaxLength = 11 };
+            txtAra.KeyPress += SadeceRakam_KeyPress;
+
+            var btnSorgula = CreateActionButton("Sorgula", ThemeColors.DarkButton, 100, 30);
+            btnSorgula.Location = new Point(345, 10);
+            btnSorgula.Click += BtnSorgula_Click;
+
+            pnlSearch.Controls.AddRange(new Control[] { lblAra, txtAra, btnSorgula });
+
+            // --- SAĞ FORM PANELİ ---
+            var pnlForm = new Panel { Dock = DockStyle.Right, Width = 310, Padding = new Padding(20, 0, 0, 0) };
+            int y = 0;
+
+            txtHastaTc = AddFormField(pnlForm, "Hasta TC Kimlik No (11 Hane)", ref y);
+            txtHastaTc.MaxLength = 11;
+            txtHastaTc.KeyPress += SadeceRakam_KeyPress;
+
+            txtHastaAdSoyad = AddFormField(pnlForm, "Hasta Ad Soyad", ref y);
+            txtHastaAdSoyad.KeyPress += SadeceHarf_KeyPress;
+
+            // TODO [SQL - SELECT]: Poliklinik listesi veritabanından çekilecek:
+            // SELECT poliklinik_id, poliklinik_adi FROM poliklinikler WHERE aktif_mi = true;
+            string[] poliklinikler = { "Kardiyoloji", "Dahiliye (İç Hastalıkları)", "Ortopedi" };
+            cmbPoliklinik = AddComboField(pnlForm, "Poliklinik", poliklinikler, ref y);
+
+            // TODO [SQL - SELECT]: Doktor listesi veritabanından çekilecek:
+            // SELECT d.doktor_id, (d.unvan || ' ' || k.ad || ' ' || k.soyad) AS doktor_ad
+            // FROM doktorlar d JOIN kisiler k ON d.doktor_id = k.kisi_id;
+            string[] doktorlar = { "Dr. Ali Arda Dilek", "Dr. Yusuf Sunav", "Dr. Oktay Sürmeli" };
+            cmbDoktor = AddComboField(pnlForm, "Doktor", doktorlar, ref y);
+
+            // Randevu Tarihi Seçici
+            var lblTarih = new Label { Text = "Randevu Tarihi", Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(20, y) };
+            dtpTarih = new DateTimePicker
+            {
+                Font = new Font("Segoe UI", 10.5f),
+                Width = 280,
+                Location = new Point(20, y + 22),
+                Format = DateTimePickerFormat.Short
+            };
+            pnlForm.Controls.AddRange(new Control[] { lblTarih, dtpTarih });
+            y += 56;
+
+            // Randevu Saatleri
+            string[] saatler = { "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00" };
+            cmbSaat = AddComboField(pnlForm, "Randevu Saati", saatler, ref y);
+
+            // Randevu Durumu (iskurallar.docx: Bekliyor, Tamamlandı, İptal)
+            string[] durumlar = { "Bekliyor", "Tamamlandı", "İptal" };
+            cmbDurum = AddComboField(pnlForm, "Randevu Durumu", durumlar, ref y);
+            cmbDurum.SelectedIndex = 0; // Varsayılan: Bekliyor
+
+            // Kaydet ve Sil Butonları
+            var btnKaydet = CreateActionButton("Kaydet / Güncelle", ThemeColors.SaveGreen, 160, 40);
+            btnKaydet.Location = new Point(20, y + 10);
+            btnKaydet.Click += BtnKaydet_Click;
+
+            var btnSil = CreateActionButton("Sil", ThemeColors.DeleteRed, 110, 40);
+            btnSil.Location = new Point(190, y + 10);
+            btnSil.Click += BtnSil_Click;
+
+            pnlForm.Controls.AddRange(new Control[] { btnKaydet, btnSil });
+
+            // --- ORTA TABLO (DATAGRIDVIEW) ---
+            dgvRandevular = new DataGridView
+            {
+                Dock = DockStyle.Fill,
+                BackgroundColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                MultiSelect = false,
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                RowHeadersVisible = false,
+                EnableHeadersVisualStyles = false,
+                Font = new Font("Segoe UI", 9.5f),
+                RowTemplate = { Height = 32 }
+            };
+            dgvRandevular.ColumnHeadersDefaultCellStyle.BackColor = ThemeColors.SidebarBg;
+            dgvRandevular.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+            dgvRandevular.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            dgvRandevular.ColumnHeadersHeight = 36;
+            dgvRandevular.CellClick += DgvRandevular_CellClick;
+
+            this.Controls.Add(dgvRandevular);
+            this.Controls.Add(pnlForm);
+            this.Controls.Add(pnlSearch);
+            this.Controls.Add(pnlHeader);
+        }
+
+        // =========================================================================
+        // 3. KLAVYE KISITLAMALARI VE FORM YARDIMCI METOTLARI
+        // =========================================================================
+        private void SadeceRakam_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
+                e.Handled = true;
+        }
+
+        private void SadeceHarf_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsLetter(e.KeyChar) && !char.IsWhiteSpace(e.KeyChar))
+                e.Handled = true;
+        }
+
+        private TextBox AddFormField(Panel parent, string label, ref int y)
+        {
+            var lbl = new Label { Text = label, Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(20, y) };
+            var txt = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 280, Location = new Point(20, y + 22) };
+            parent.Controls.AddRange(new Control[] { lbl, txt });
+            y += 56;
+            return txt;
+        }
+
+        private ComboBox AddComboField(Panel parent, string label, string[] items, ref int y)
+        {
+            var lbl = new Label { Text = label, Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(20, y) };
+            var cmb = new ComboBox { Font = new Font("Segoe UI", 10.5f), Width = 280, Location = new Point(20, y + 22), DropDownStyle = ComboBoxStyle.DropDownList };
+            cmb.Items.AddRange(items);
+            parent.Controls.AddRange(new Control[] { lbl, cmb });
+            y += 56;
+            return cmb;
+        }
+
+        private Button CreateActionButton(string text, Color bg, int w, int h)
+        {
+            var btn = new Button
+            {
+                Text = text,
+                BackColor = bg,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Size = new Size(w, h),
+                Cursor = Cursors.Hand
+            };
+            btn.FlatAppearance.BorderSize = 0;
+            return btn;
+        }
+
+        // =========================================================================
+        // 5. İŞLEM METOTLARI (EKLEME, GÜNCELLEME, SİLME, ARAMA)
+        // =========================================================================
+
+        // Tablodan bir satıra tıklandığında sağdaki kutuları doldurur
+        private void DgvRandevular_CellClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0) return;
+            var row = dgvRandevular.Rows[e.RowIndex];
+
+            seciliId = Convert.ToInt32(row.Cells["ID"].Value);
+            txtHastaTc.Text = row.Cells["Hasta TC"].Value.ToString();
+            txtHastaAdSoyad.Text = row.Cells["Hasta Ad Soyad"].Value.ToString();
+            cmbPoliklinik.Text = row.Cells["Poliklinik"].Value.ToString();
+            cmbDoktor.Text = row.Cells["Doktor"].Value.ToString();
+
+            if (DateTime.TryParse(row.Cells["Tarih"].Value.ToString(), out DateTime parsedDate))
+                dtpTarih.Value = parsedDate;
+
+            cmbSaat.Text = row.Cells["Saat"].Value.ToString();
+            cmbDurum.Text = row.Cells["Durum"].Value.ToString();
+        }
+
+        // TC Kimlik numarasına göre randevu arama
+        private void BtnSorgula_Click(object sender, EventArgs e)
+        {
+            string filtre = txtAra.Text.Trim();
+
+            // TODO [SQL - SELECT WHERE]: Veritabanında TC ile randevu aramak için:
+            // SELECT ... FROM randevular r JOIN kisiler k ON r.hasta_id = k.kisi_id
+            // WHERE k.tc_kimlik LIKE @filtre;
+
+            dtRandevular.DefaultView.RowFilter = string.IsNullOrEmpty(filtre) ? "" : $"[Hasta TC] LIKE '%{filtre}%'";
+        }
+
+        // Yeni randevu kaydetme veya seçili randevuyu güncelleme
+        private void BtnKaydet_Click(object sender, EventArgs e)
+        {
+            string tc = txtHastaTc.Text.Trim();
+            string adSoyad = txtHastaAdSoyad.Text.Trim();
+            string tarih = dtpTarih.Value.ToString("yyyy-MM-dd");
+            string saat = cmbSaat.Text;
+
+            // 1. TC Kimlik Kontrolü
+            if (tc.Length != 11 || !tc.All(char.IsDigit))
+            {
+                MessageBox.Show("Hasta TC Kimlik Numarası 11 haneli olmalıdır.", "Geçersiz TC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtHastaTc.Focus();
+                return;
+            }
+
+            // 2. Ad Soyad Kontrolü
+            if (string.IsNullOrWhiteSpace(adSoyad))
+            {
+                MessageBox.Show("Lütfen Hasta Ad Soyad bilgisini giriniz.", "Eksik Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtHastaAdSoyad.Focus();
+                return;
+            }
+
+            // 3. Poliklinik, Doktor ve Saat Seçim Kontrolü
+            if (cmbPoliklinik.SelectedIndex == -1 || cmbDoktor.SelectedIndex == -1 || cmbSaat.SelectedIndex == -1 || cmbDurum.SelectedIndex == -1)
+            {
+                MessageBox.Show("Lütfen Poliklinik, Doktor, Saat ve Durum seçimlerini eksiksiz yapınız.", "Eksik Seçim", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            // 4. ÇAKIŞMA KONTROLÜ: Aynı doktora, aynı tarih ve saatte (İptal edilmemiş) başka randevu var mı?
+            // TODO [SQL - SELECT COUNT]: Veritabanında çakışma kontrolü için:
+            // SELECT COUNT(*) FROM randevular
+            // WHERE doktor_id = @doktorId AND randevu_tarihi = @tarih AND randevu_saati = @saat
+            //   AND durum <> 'İptal' AND randevu_id <> @seciliId;
+            foreach (DataRow row in dtRandevular.Rows)
+            {
+                int rowId = (int)row["ID"];
+                if (rowId != seciliId &&
+                    row["Doktor"].ToString() == cmbDoktor.Text &&
+                    row["Tarih"].ToString() == tarih &&
+                    row["Saat"].ToString() == saat &&
+                    row["Durum"].ToString() != "İptal")
+                {
+                    MessageBox.Show("Seçilen doktorun bu tarih ve saatte zaten aktif bir randevusu bulunmaktadır!", "Randevu Çakışması", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+            }
+
+            if (seciliId == -1)
+            {
+                // --- YENİ RANDEVU EKLEME ---
+                // TODO [SQL - INSERT]: Veritabanına yeni randevu eklemek için:
+                // INSERT INTO randevular (hasta_id, doktor_id, randevu_tarihi, randevu_saati, durum)
+                // VALUES (@hastaId, @doktorId, @tarih, @saat, @durum);
+
+                int yeniId = dtRandevular.Rows.Count > 0 ? Convert.ToInt32(dtRandevular.Compute("MAX(ID)", "")) + 1 : 1;
+                dtRandevular.Rows.Add(yeniId, tc, adSoyad, cmbPoliklinik.Text, cmbDoktor.Text, tarih, saat, cmbDurum.Text);
+            }
+            else
+            {
+                // --- MEVCUT RANDEVUYU GÜNCELLEME ---
+                // TODO [SQL - UPDATE]: Veritabanında randevu güncellemek için:
+                // UPDATE randevular
+                // SET doktor_id = @doktorId, randevu_tarihi = @tarih, randevu_saati = @saat, durum = @durum
+                // WHERE randevu_id = @seciliId;
+
+                foreach (DataRow row in dtRandevular.Rows)
+                {
+                    if ((int)row["ID"] == seciliId)
+                    {
+                        row["Hasta TC"] = tc;
+                        row["Hasta Ad Soyad"] = adSoyad;
+                        row["Poliklinik"] = cmbPoliklinik.Text;
+                        row["Doktor"] = cmbDoktor.Text;
+                        row["Tarih"] = tarih;
+                        row["Saat"] = saat;
+                        row["Durum"] = cmbDurum.Text;
+                        break;
+                    }
+                }
+            }
+
+            FormuTemizle();
+        }
+
+        // Seçili randevuyu silme
+        private void BtnSil_Click(object sender, EventArgs e)
+        {
+            if (seciliId == -1) return;
+
+            // TODO [SQL - DELETE]: Veritabanından randevu silmek için:
+            // DELETE FROM randevular WHERE randevu_id = @seciliId;
+
+            foreach (DataRow row in dtRandevular.Rows)
+            {
+                if ((int)row["ID"] == seciliId)
+                {
+                    dtRandevular.Rows.Remove(row);
+                    break;
+                }
+            }
+            FormuTemizle();
+        }
+
+        // Sağdaki formu sıfırlama
+        private void FormuTemizle()
+        {
+            seciliId = -1;
+            txtHastaTc.Clear();
+            txtHastaAdSoyad.Clear();
+            cmbPoliklinik.SelectedIndex = -1;
+            cmbDoktor.SelectedIndex = -1;
+            dtpTarih.Value = DateTime.Today;
+            cmbSaat.SelectedIndex = -1;
+            cmbDurum.SelectedIndex = 0; // "Bekliyor"
+            dgvRandevular.ClearSelection();
+        }
+    }
+}

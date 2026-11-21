@@ -186,6 +186,8 @@ namespace HastaneYonetimSistemi
             // Modül yönlendirmeleri (Diğer arkadaşlar kendi UserControl'lerini buraya bağlayacak)
             if (moduleName == "Hasta Kabul & Kayıt")
                 LoadModule(new UcHastaKabul());
+            else if (moduleName == "Randevu İşlemleri")
+                LoadModule(new UcRandevu());
             else
                 LoadPlaceholder(moduleName);
         }

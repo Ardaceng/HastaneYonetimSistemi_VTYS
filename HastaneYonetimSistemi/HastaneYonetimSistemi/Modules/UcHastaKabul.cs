@@ -62,7 +62,7 @@ namespace HastaneYonetimSistemi.Modules
 
             // ARAMA ÇUBUĞU
             var pnlSearch = new Panel { Dock = DockStyle.Top, Height = 50 };
-            var lblAra = new Label { Text = "TC Kimlik Ara:", Font = new Font("Segoe UI", 10), AutoSize = true, Location = new Point(0, 14) };
+            var lblAra = new Label { Text = "TC Kimlik No Ara:", Font = new Font("Segoe UI", 10), AutoSize = true, Location = new Point(0, 14) };
             txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(125, 11), MaxLength = 11 };
             txtAra.KeyPress += SadeceRakam_KeyPress;
 
