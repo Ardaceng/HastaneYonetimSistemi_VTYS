@@ -188,6 +188,8 @@ namespace HastaneYonetimSistemi
                 LoadModule(new UcHastaKabul());
             else if (moduleName == "Randevu İşlemleri")
                 LoadModule(new UcRandevu());
+            else if (moduleName == "Doktor Muayene")
+                LoadModule(new UcDoktorMuayene());
             else
                 LoadPlaceholder(moduleName);
         }

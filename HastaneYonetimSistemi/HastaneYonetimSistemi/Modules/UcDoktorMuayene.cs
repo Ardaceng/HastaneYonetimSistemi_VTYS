@@ -12,7 +12,8 @@ namespace HastaneYonetimSistemi.Modules
         // 1. GEÇİCİ VERİLER
         // =========================================================================
         private DataTable dtMuayeneler;     // muayeneler
-        private DataTable dtReceteIlaclari; // recete_ilaclari (seçili muayene)
+        private DataTable dtReceteler;      // receteler (muayene_id, barkod_no, yazilma_tarihi, gecerlilik_suresi)
+        private DataTable dtReceteIlaclari; // recete_ilaclari (seçili muayene / reçete)
         private DataTable dtTahliller;      // tahlil_sonuclari (seçili muayene)
         private DataTable dtIlaclar;        // ilaclar (sabit liste)
 
@@ -43,6 +44,12 @@ namespace HastaneYonetimSistemi.Modules
             this.BackColor = ThemeColors.ContentBg;
             InitDummyData();
             BuildUI();
+
+            // Açılışta ilk muayene kaydını ve ona ait reçete/tahlilleri otomatik yükle
+            if (dgvMuayeneler.Rows.Count > 0)
+            {
+                DgvMuayeneler_CellClick(dgvMuayeneler, new DataGridViewCellEventArgs(0, 0));
+            }
         }
 
         private void InitDummyData()
@@ -81,26 +88,40 @@ namespace HastaneYonetimSistemi.Modules
             dtIlaclar = new DataTable();
             dtIlaclar.Columns.Add("ilac_id", typeof(int));
             dtIlaclar.Columns.Add("ilac_adi", typeof(string));
-            dtIlaclar.Rows.Add(1, "Parol 500mg");
-            dtIlaclar.Rows.Add(2, "Augmentin 1g");
-            dtIlaclar.Rows.Add(3, "Coraspin 100mg");
-            dtIlaclar.Rows.Add(4, "Deximol 500mg");
-            dtIlaclar.Rows.Add(5, "Dikloron 50mg");
-            dtIlaclar.Rows.Add(6, "Nurofen 400mg");
+            dtIlaclar.Columns.Add("barkod", typeof(string));
+            dtIlaclar.Columns.Add("etken_madde", typeof(string));
+            dtIlaclar.Columns.Add("kullanim_sekli", typeof(string));
+            dtIlaclar.Rows.Add(1, "Parol 500mg", "8699546010011", "Parasetamol", "Tok karnına ağızdan");
+            dtIlaclar.Rows.Add(2, "Augmentin 1g", "8699522090018", "Amoksisilin + Klavulanik Asit", "12 saatte bir tok");
+            dtIlaclar.Rows.Add(3, "Coraspin 100mg", "8699546040018", "Asetilsalisilik Asit", "Günde 1 kez tok");
+            dtIlaclar.Rows.Add(4, "Deximol 500mg", "8699514010029", "Parasetamol + Klorfeniramin", "8 saatte bir");
+            dtIlaclar.Rows.Add(5, "Dikloron 50mg", "8699541010015", "Diklofenak Sodyum", "Tok karnına");
+            dtIlaclar.Rows.Add(6, "Nurofen 400mg", "8699578010012", "İbuprofen", "Tok karnına");
 
             // TODO [SQL - SELECT]:
-            // SELECT ri.id, ri.ilac_id, i.ilac_adi, ri.doz, ri.kutu_adedi, ri.kullanim_suresi
+            // SELECT recete_id, muayene_id, barkod_no, yazilma_tarihi, gecerlilik_suresi
+            // FROM receteler WHERE muayene_id = @muayeneId;
+            dtReceteler = new DataTable();
+            foreach (var (col, type) in new (string, Type)[] {
+                ("recete_id", typeof(int)), ("muayene_id", typeof(int)),
+                ("barkod_no", typeof(string)), ("yazilma_tarihi", typeof(string)),
+                ("gecerlilik_suresi", typeof(int))
+            }) dtReceteler.Columns.Add(col, type);
+            dtReceteler.Rows.Add(1, 1, "RX202611241001", DateTime.Today.ToString("yyyy-MM-dd"), 7);
+
+            // TODO [SQL - SELECT]:
+            // SELECT ri.id, ri.recete_id, ri.ilac_id, i.ilac_adi, ri.doz, ri.kutu_adedi, ri.kullanim_suresi
             // FROM recete_ilaclari ri
             // JOIN receteler rec ON ri.recete_id = rec.recete_id
             // JOIN ilaclar i ON ri.ilac_id = i.ilac_id
             // WHERE rec.muayene_id = @muayeneId;
             dtReceteIlaclari = new DataTable();
             foreach (var (col, type) in new (string, Type)[] {
-                ("id", typeof(int)), ("ilac_id", typeof(int)),
+                ("id", typeof(int)), ("muayene_id", typeof(int)), ("recete_id", typeof(int)), ("ilac_id", typeof(int)),
                 ("İlaç Adı", typeof(string)), ("Doz", typeof(string)),
                 ("Kutu Adedi", typeof(int)), ("Kullanım Süresi (gün)", typeof(int))
             }) dtReceteIlaclari.Columns.Add(col, type);
-            dtReceteIlaclari.Rows.Add(1, 1, "Parol 500mg", "1x2 (sabah/akşam)", 2, 7);
+            dtReceteIlaclari.Rows.Add(1, 1, 1, 1, "Parol 500mg", "1x2 (sabah/akşam)", 2, 7);
 
             // TODO [SQL - SELECT]:
             // SELECT tahlil_id, muayene_id, tahlil_turu, istek_tarihi, sonuc_degeri, referans_araligi, durum
@@ -150,11 +171,11 @@ namespace HastaneYonetimSistemi.Modules
             // Orta: üstte muayene grid'i, altta sekmeler
             var pnlOrta = new Panel { Dock = DockStyle.Fill };
 
-            dgvMuayeneler = CreateGrid(DockStyle.Top, 220);
+            dgvMuayeneler = CreateGrid(DockStyle.Top, 32);
             dgvMuayeneler.CellClick += DgvMuayeneler_CellClick;
-            dgvMuayeneler.DataSource = dtMuayeneler;
             dgvMuayeneler.ColumnAdded += (s, e) => GizleSutun(e.Column,
                 "muayene_id", "randevu_id", "sikayet", "bulgular", "teshis_aciklamasi", "muayene_tarihi");
+            dgvMuayeneler.DataSource = dtMuayeneler;
 
             var pnlSplitter = new Panel { Dock = DockStyle.Top, Height = 6, BackColor = ThemeColors.ContentBg };
 
@@ -162,14 +183,15 @@ namespace HastaneYonetimSistemi.Modules
             var tabRecete = new TabPage("  Reçete & İlaçlar  ");
             var tabTahlil = new TabPage("  Tahlil / Görüntüleme  ");
 
-            dgvReceteIlac = CreateGrid(DockStyle.Fill, 30);
+            dgvReceteIlac = CreateGrid(DockStyle.Fill, 32);
+            dgvReceteIlac.ColumnAdded += (s, e) => GizleSutun(e.Column, "id", "muayene_id", "recete_id", "ilac_id");
             dgvReceteIlac.DataSource = new DataTable();
-            dgvReceteIlac.ColumnAdded += (s, e) => GizleSutun(e.Column, "id", "ilac_id");
             tabRecete.Controls.Add(dgvReceteIlac);
 
-            dgvTahlil = CreateGrid(DockStyle.Fill, 30);
-            dgvTahlil.DataSource = new DataTable();
+            dgvTahlil = CreateGrid(DockStyle.Fill, 32);
             dgvTahlil.ColumnAdded += (s, e) => GizleSutun(e.Column, "tahlil_id", "muayene_id");
+            dgvTahlil.DataSource = new DataTable();
+            dgvTahlil.CellClick += DgvTahlil_CellClick;
             tabTahlil.Controls.Add(dgvTahlil);
 
             tabAlt.TabPages.Add(tabRecete);
@@ -416,19 +438,44 @@ namespace HastaneYonetimSistemi.Modules
 
             YukleReceteIlaclari(seciliMuayeneId);
             YukleTahliller(seciliMuayeneId);
-            if (lblBarkod != null) lblBarkod.Text = UretBarkod();
+        }
+
+        private void DgvTahlil_CellClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0) return;
+            var row = dgvTahlil.Rows[e.RowIndex];
+            cmbTahlilTuru.Text = row.Cells["Tahlil Türü"].Value?.ToString() ?? "";
+            if (DateTime.TryParse(row.Cells["İstek Tarihi"].Value?.ToString(), out DateTime dt))
+                dtpTahlilIstek.Value = dt;
+            txtSonucDegeri.Text = row.Cells["Sonuç Değeri"].Value?.ToString() ?? "";
+            txtReferansAraligi.Text = row.Cells["Referans Aralığı"].Value?.ToString() ?? "";
+            cmbTahlilDurum.Text = row.Cells["Durum"].Value?.ToString() ?? "İstendi";
         }
 
         private void YukleReceteIlaclari(int muayeneId)
         {
             // TODO [SQL - SELECT]:
-            // SELECT ri.id, ri.ilac_id, i.ilac_adi, ri.doz, ri.kutu_adedi, ri.kullanim_suresi
+            // 1) Reçete üst bilgisini (barkod_no, gecerlilik_suresi) çekmek için:
+            // SELECT recete_id, barkod_no, yazilma_tarihi, gecerlilik_suresi FROM receteler WHERE muayene_id = @muayeneId;
+            foreach (DataRow rec in dtReceteler.Rows)
+            {
+                if ((int)rec["muayene_id"] == muayeneId)
+                {
+                    if (lblBarkod != null) lblBarkod.Text = rec["barkod_no"].ToString();
+                    txtGecerlilikSuresi.Text = rec["gecerlilik_suresi"].ToString();
+                    break;
+                }
+            }
+
+            // 2) Reçetedeki ilaçları (recete_ilaclari + ilaclar JOIN) çekmek için:
+            // SELECT ri.id, ri.recete_id, ri.ilac_id, i.ilac_adi, ri.doz, ri.kutu_adedi, ri.kullanim_suresi
             // FROM recete_ilaclari ri
             // JOIN receteler rec ON ri.recete_id = rec.recete_id
             // JOIN ilaclar i ON ri.ilac_id = i.ilac_id
             // WHERE rec.muayene_id = @muayeneId;
+            dtReceteIlaclari.DefaultView.RowFilter = $"muayene_id = {muayeneId}";
             dgvReceteIlac.DataSource = null;
-            dgvReceteIlac.DataSource = dtReceteIlaclari;
+            dgvReceteIlac.DataSource = dtReceteIlaclari.DefaultView.ToTable();
         }
 
         private void YukleTahliller(int muayeneId)
@@ -502,6 +549,10 @@ namespace HastaneYonetimSistemi.Modules
                 // TODO [SQL - INSERT]:
                 // INSERT INTO receteler (muayene_id, barkod_no, yazilma_tarihi, gecerlilik_suresi)
                 // VALUES (@muayeneId, @barkodNo, @yazilmaTarihi, @gecerlilikSuresi);
+                int yeniReceteId = dtReceteler.Rows.Count > 0
+                    ? Convert.ToInt32(dtReceteler.Compute("MAX(recete_id)", "")) + 1 : 1;
+                int gecSure = int.TryParse(txtGecerlilikSuresi.Text.Trim(), out int gs) && gs > 0 ? gs : 7;
+                dtReceteler.Rows.Add(yeniReceteId, yeniId, lblBarkod.Text, DateTime.Today.ToString("yyyy-MM-dd"), gecSure);
 
                 MessageBox.Show("Muayene kaydedildi. Randevu 'Tamamlandı' olarak güncellendi.",
                     "Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -541,7 +592,10 @@ namespace HastaneYonetimSistemi.Modules
             // DELETE FROM muayeneler WHERE muayene_id = @muayeneId;
             for (int i = dtTahliller.Rows.Count - 1; i >= 0; i--)
                 if ((int)dtTahliller.Rows[i]["muayene_id"] == seciliMuayeneId) dtTahliller.Rows.RemoveAt(i);
-            dtReceteIlaclari.Clear();
+            for (int i = dtReceteIlaclari.Rows.Count - 1; i >= 0; i--)
+                if ((int)dtReceteIlaclari.Rows[i]["muayene_id"] == seciliMuayeneId) dtReceteIlaclari.Rows.RemoveAt(i);
+            for (int i = dtReceteler.Rows.Count - 1; i >= 0; i--)
+                if ((int)dtReceteler.Rows[i]["muayene_id"] == seciliMuayeneId) dtReceteler.Rows.RemoveAt(i);
             foreach (DataRow row in dtMuayeneler.Rows)
                 if ((int)row["muayene_id"] == seciliMuayeneId) { dtMuayeneler.Rows.Remove(row); break; }
 
@@ -567,27 +621,44 @@ namespace HastaneYonetimSistemi.Modules
             int ilacId = (int)dtIlaclar.Rows[cmbIlac.SelectedIndex]["ilac_id"];
             string ilacAdi = cmbIlac.Text;
 
-            // Aynı ilaç iki kez eklenemesin
+            // Aynı ilaç aynı muayenenin reçetesine iki kez eklenemesin
             // TODO [SQL - SELECT COUNT]:
             // SELECT COUNT(*) FROM recete_ilaclari ri
             // JOIN receteler rec ON ri.recete_id = rec.recete_id
             // WHERE rec.muayene_id = @muayeneId AND ri.ilac_id = @ilacId;
             foreach (DataRow row in dtReceteIlaclari.Rows)
-                if ((int)row["ilac_id"] == ilacId)
+                if ((int)row["muayene_id"] == seciliMuayeneId && (int)row["ilac_id"] == ilacId)
                 {
                     MessageBox.Show($"'{ilacAdi}' bu reçeteye zaten eklenmiştir.", "Tekrar İlaç",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
 
+            // Seçili muayeneye ait reçete kaydı yoksa oluştur, varsa geçerlilik süresini güncelle
+            int receteId = -1;
+            int gecerlilik = int.TryParse(txtGecerlilikSuresi.Text.Trim(), out int gs) && gs > 0 ? gs : 7;
+            foreach (DataRow rec in dtReceteler.Rows)
+            {
+                if ((int)rec["muayene_id"] == seciliMuayeneId)
+                {
+                    receteId = (int)rec["recete_id"];
+                    rec["gecerlilik_suresi"] = gecerlilik;
+                    break;
+                }
+            }
+            if (receteId == -1)
+            {
+                receteId = dtReceteler.Rows.Count > 0 ? Convert.ToInt32(dtReceteler.Compute("MAX(recete_id)", "")) + 1 : 1;
+                dtReceteler.Rows.Add(receteId, seciliMuayeneId, lblBarkod.Text, DateTime.Today.ToString("yyyy-MM-dd"), gecerlilik);
+            }
+
             // TODO [SQL - INSERT]:
             // INSERT INTO recete_ilaclari (recete_id, ilac_id, doz, kutu_adedi, kullanim_suresi)
             // VALUES (@receteId, @ilacId, @doz, @kutuAdedi, @kullanimSuresi);
             int yeniId = dtReceteIlaclari.Rows.Count > 0
                 ? Convert.ToInt32(dtReceteIlaclari.Compute("MAX(id)", "")) + 1 : 1;
-            dtReceteIlaclari.Rows.Add(yeniId, ilacId, ilacAdi, doz, kutu, sure);
-            dgvReceteIlac.DataSource = null;
-            dgvReceteIlac.DataSource = dtReceteIlaclari;
+            dtReceteIlaclari.Rows.Add(yeniId, seciliMuayeneId, receteId, ilacId, ilacAdi, doz, kutu, sure);
+            YukleReceteIlaclari(seciliMuayeneId);
 
             cmbIlac.SelectedIndex = -1;
             txtDoz.Clear(); txtKutuAdedi.Clear(); txtKullanimSuresi.Clear();
@@ -600,8 +671,7 @@ namespace HastaneYonetimSistemi.Modules
             // TODO [SQL - DELETE]: DELETE FROM recete_ilaclari WHERE id = @id;
             foreach (DataRow row in dtReceteIlaclari.Rows)
                 if ((int)row["id"] == id) { dtReceteIlaclari.Rows.Remove(row); break; }
-            dgvReceteIlac.DataSource = null;
-            dgvReceteIlac.DataSource = dtReceteIlaclari;
+            YukleReceteIlaclari(seciliMuayeneId);
         }
 
         // =========================================================================

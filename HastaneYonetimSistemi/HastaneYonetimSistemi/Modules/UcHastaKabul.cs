@@ -12,7 +12,8 @@ namespace HastaneYonetimSistemi.Modules
         private DataTable dtHastalar;
         private DataGridView dgvHastalar;
         private TextBox txtAra, txtTc, txtAd, txtSoyad, txtTelefon;
-        private ComboBox cmbKanGrubu, cmbSigorta;
+        private ComboBox cmbCinsiyet, cmbKanGrubu, cmbSigorta;
+        private DateTimePicker dtpDogumTarihi;
         private int seciliId = -1;
 
         public UcHastaKabul()
@@ -23,23 +24,38 @@ namespace HastaneYonetimSistemi.Modules
             dgvHastalar.DataSource = dtHastalar;
         }
 
+        // =========================================================================
+        // 1. GEÇİCİ VERİLER (İLERİDE SQL SELECT SORGUSU BURAYA YAZILACAK)
+        // =========================================================================
         private void InitDummyData()
         {
+            // TODO [SQL - SELECT]: Kalıtım (kisiler + hastalar) birleştirilerek hasta listesini çekmek için:
+            // SELECT k.kisi_id, k.tc_kimlik, k.ad, k.soyad, k.dogum_tarihi, k.cinsiyet,
+            //        h.kan_grubu, h.sigorta_turu, k.telefon
+            // FROM hastalar h
+            // JOIN kisiler k ON h.hasta_id = k.kisi_id
+            // ORDER BY k.kisi_id;
+
             dtHastalar = new DataTable();
             dtHastalar.Columns.Add("ID", typeof(int));
             dtHastalar.Columns.Add("TC Kimlik", typeof(string));
             dtHastalar.Columns.Add("Ad", typeof(string));
             dtHastalar.Columns.Add("Soyad", typeof(string));
+            dtHastalar.Columns.Add("Doğum Tarihi", typeof(string));
+            dtHastalar.Columns.Add("Cinsiyet", typeof(string));
             dtHastalar.Columns.Add("Kan Grubu", typeof(string));
             dtHastalar.Columns.Add("Sigorta", typeof(string));
             dtHastalar.Columns.Add("Cep Telefonu", typeof(string));
 
             // Telefonlar başında 0 olmadan 10 hane olacak şekilde
-            dtHastalar.Rows.Add(1, "12907520331", "Ahmet", "Yılmaz", "A Rh+", "SGK", "5321112233");
-            dtHastalar.Rows.Add(2, "24567891234", "Zeynep", "Kaya", "0 Rh+", "Özel Sigorta", "5424445566");
-            dtHastalar.Rows.Add(3, "35678901235", "Mehmet", "Demir", "B Rh-", "SGK", "5557778899");
+            dtHastalar.Rows.Add(1, "12907520331", "Ahmet", "Yılmaz", "1990-05-14", "Erkek", "A Rh+", "SGK", "5321112233");
+            dtHastalar.Rows.Add(2, "24567891234", "Zeynep", "Kaya", "1995-08-22", "Kadın", "0 Rh+", "Özel Sigorta", "5424445566");
+            dtHastalar.Rows.Add(3, "35678901235", "Mehmet", "Demir", "1985-11-03", "Erkek", "B Rh-", "SGK", "5557778899");
         }
 
+        // =========================================================================
+        // 2. EKRAN TASARIMI
+        // =========================================================================
         private void BuildUI()
         {
             // ÜST BAŞLIK ALANI
@@ -86,6 +102,22 @@ namespace HastaneYonetimSistemi.Modules
             txtSoyad = AddFormField(pnlForm, "Soyad", ref y);
             txtSoyad.KeyPress += SadeceHarf_KeyPress;
 
+            // Doğum Tarihi (kisiler.dogum_tarihi)
+            var lblDogum = new Label { Text = "Doğum Tarihi", Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(20, y) };
+            dtpDogumTarihi = new DateTimePicker
+            {
+                Font = new Font("Segoe UI", 10.5f),
+                Width = 280,
+                Location = new Point(20, y + 20),
+                Format = DateTimePickerFormat.Short,
+                Value = new DateTime(1995, 1, 1)
+            };
+            pnlForm.Controls.AddRange(new Control[] { lblDogum, dtpDogumTarihi });
+            y += 52;
+
+            // Cinsiyet (kisiler.cinsiyet)
+            cmbCinsiyet = AddComboField(pnlForm, "Cinsiyet", new[] { "Erkek", "Kadın" }, ref y);
+
             txtTelefon = AddFormField(pnlForm, "Cep Telefonu (Başında 0 olmadan, 10 hane)", ref y);
             txtTelefon.MaxLength = 10;
             txtTelefon.KeyPress += Telefon_KeyPress;
@@ -94,11 +126,11 @@ namespace HastaneYonetimSistemi.Modules
             cmbSigorta = AddComboField(pnlForm, "Sigorta Türü", new[] { "SGK", "Özel Sigorta", "Ücretli" }, ref y);
 
             var btnKaydet = CreateActionButton("Kaydet / Güncelle", ThemeColors.SaveGreen, 160, 40);
-            btnKaydet.Location = new Point(20, y + 15);
+            btnKaydet.Location = new Point(20, y + 8);
             btnKaydet.Click += BtnKaydet_Click;
 
             var btnSil = CreateActionButton("Sil", ThemeColors.DeleteRed, 110, 40);
-            btnSil.Location = new Point(190, y + 15);
+            btnSil.Location = new Point(190, y + 8);
             btnSil.Click += BtnSil_Click;
 
             pnlForm.Controls.AddRange(new Control[] { btnKaydet, btnSil });
@@ -166,19 +198,19 @@ namespace HastaneYonetimSistemi.Modules
         private TextBox AddFormField(Panel parent, string label, ref int y)
         {
             var lbl = new Label { Text = label, Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(20, y) };
-            var txt = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 280, Location = new Point(20, y + 22) };
+            var txt = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 280, Location = new Point(20, y + 20) };
             parent.Controls.AddRange(new Control[] { lbl, txt });
-            y += 62;
+            y += 52;
             return txt;
         }
 
         private ComboBox AddComboField(Panel parent, string label, string[] items, ref int y)
         {
             var lbl = new Label { Text = label, Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(20, y) };
-            var cmb = new ComboBox { Font = new Font("Segoe UI", 10.5f), Width = 280, Location = new Point(20, y + 22), DropDownStyle = ComboBoxStyle.DropDownList };
+            var cmb = new ComboBox { Font = new Font("Segoe UI", 10.5f), Width = 280, Location = new Point(20, y + 20), DropDownStyle = ComboBoxStyle.DropDownList };
             cmb.Items.AddRange(items);
             parent.Controls.AddRange(new Control[] { lbl, cmb });
-            y += 62;
+            y += 52;
             return cmb;
         }
 
@@ -208,6 +240,11 @@ namespace HastaneYonetimSistemi.Modules
             txtTc.Text = row.Cells["TC Kimlik"].Value.ToString();
             txtAd.Text = row.Cells["Ad"].Value.ToString();
             txtSoyad.Text = row.Cells["Soyad"].Value.ToString();
+
+            if (DateTime.TryParse(row.Cells["Doğum Tarihi"].Value.ToString(), out DateTime dt))
+                dtpDogumTarihi.Value = dt;
+
+            cmbCinsiyet.Text = row.Cells["Cinsiyet"].Value.ToString();
             cmbKanGrubu.Text = row.Cells["Kan Grubu"].Value.ToString();
             cmbSigorta.Text = row.Cells["Sigorta"].Value.ToString();
             txtTelefon.Text = row.Cells["Cep Telefonu"].Value.ToString();
@@ -216,6 +253,11 @@ namespace HastaneYonetimSistemi.Modules
         private void BtnSorgula_Click(object sender, EventArgs e)
         {
             string filtre = txtAra.Text.Trim();
+
+            // TODO [SQL - SELECT WHERE]: TC Kimlik numarasına göre hasta aramak için:
+            // SELECT ... FROM hastalar h JOIN kisiler k ON h.hasta_id = k.kisi_id
+            // WHERE k.tc_kimlik LIKE @filtre;
+
             dtHastalar.DefaultView.RowFilter = string.IsNullOrEmpty(filtre) ? "" : $"[TC Kimlik] LIKE '%{filtre}%'";
         }
 
@@ -224,6 +266,8 @@ namespace HastaneYonetimSistemi.Modules
             string tc = txtTc.Text.Trim();
             string ad = txtAd.Text.Trim();
             string soyad = txtSoyad.Text.Trim();
+            string dogumTarihi = dtpDogumTarihi.Value.ToString("yyyy-MM-dd");
+            string cinsiyet = cmbCinsiyet.Text;
             string tel = txtTelefon.Text.Trim();
 
             // 1. TC Kimlik Kontrolü
@@ -249,7 +293,14 @@ namespace HastaneYonetimSistemi.Modules
                 return;
             }
 
-            // 3. Telefon Kontrolü (Başında 0 olmadan 10 hane)
+            // 3. Cinsiyet, Kan Grubu ve Sigorta Seçim Kontrolü
+            if (cmbCinsiyet.SelectedIndex == -1 || cmbKanGrubu.SelectedIndex == -1 || cmbSigorta.SelectedIndex == -1)
+            {
+                MessageBox.Show("Lütfen Cinsiyet, Kan Grubu ve Sigorta Türü seçimlerini yapınız.", "Eksik Seçim", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            // 4. Telefon Kontrolü (Başında 0 olmadan 10 hane)
             if (tel.Length != 10 || !tel.All(char.IsDigit) || tel.StartsWith("0"))
             {
                 MessageBox.Show("Telefon numarası başında 0 olmadan tam olarak 10 hane olmalıdır (Örn: 5321112233).", "Geçersiz Telefon", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -259,11 +310,25 @@ namespace HastaneYonetimSistemi.Modules
 
             if (seciliId == -1)
             {
+                // --- YENİ HASTA EKLEME (KALITIM: ÖNCE kisiler, SONRA hastalar) ---
+                // TODO [SQL - INSERT]:
+                // 1) INSERT INTO kisiler (tc_kimlik, ad, soyad, dogum_tarihi, cinsiyet, telefon)
+                //    VALUES (@tc, @ad, @soyad, @dogumTarihi, @cinsiyet, @tel) RETURNING kisi_id;
+                // 2) INSERT INTO hastalar (hasta_id, kan_grubu, sigorta_turu)
+                //    VALUES (@yeniKisiId, @kanGrubu, @sigortaTuru);
+
                 int yeniId = dtHastalar.Rows.Count > 0 ? Convert.ToInt32(dtHastalar.Compute("MAX(ID)", "")) + 1 : 1;
-                dtHastalar.Rows.Add(yeniId, tc, ad, soyad, cmbKanGrubu.Text, cmbSigorta.Text, tel);
+                dtHastalar.Rows.Add(yeniId, tc, ad, soyad, dogumTarihi, cinsiyet, cmbKanGrubu.Text, cmbSigorta.Text, tel);
             }
             else
             {
+                // --- MEVCUT HASTAYI GÜNCELLEME ---
+                // TODO [SQL - UPDATE]:
+                // 1) UPDATE kisiler SET tc_kimlik=@tc, ad=@ad, soyad=@soyad, dogum_tarihi=@dogumTarihi, cinsiyet=@cinsiyet, telefon=@tel
+                //    WHERE kisi_id = @seciliId;
+                // 2) UPDATE hastalar SET kan_grubu=@kanGrubu, sigorta_turu=@sigortaTuru
+                //    WHERE hasta_id = @seciliId;
+
                 foreach (DataRow row in dtHastalar.Rows)
                 {
                     if ((int)row["ID"] == seciliId)
@@ -271,6 +336,8 @@ namespace HastaneYonetimSistemi.Modules
                         row["TC Kimlik"] = tc;
                         row["Ad"] = ad;
                         row["Soyad"] = soyad;
+                        row["Doğum Tarihi"] = dogumTarihi;
+                        row["Cinsiyet"] = cinsiyet;
                         row["Kan Grubu"] = cmbKanGrubu.Text;
                         row["Sigorta"] = cmbSigorta.Text;
                         row["Cep Telefonu"] = tel;
@@ -284,6 +351,11 @@ namespace HastaneYonetimSistemi.Modules
         private void BtnSil_Click(object sender, EventArgs e)
         {
             if (seciliId == -1) return;
+
+            // TODO [SQL - DELETE]: Kalıtım ilişkisi nedeniyle önce alt tablodan (hastalar), sonra üst tablodan (kisiler) silinir:
+            // DELETE FROM hastalar WHERE hasta_id = @seciliId;
+            // DELETE FROM kisiler WHERE kisi_id = @seciliId;
+
             foreach (DataRow row in dtHastalar.Rows)
             {
                 if ((int)row["ID"] == seciliId)
@@ -299,6 +371,8 @@ namespace HastaneYonetimSistemi.Modules
         {
             seciliId = -1;
             txtTc.Clear(); txtAd.Clear(); txtSoyad.Clear(); txtTelefon.Clear();
+            dtpDogumTarihi.Value = new DateTime(1995, 1, 1);
+            cmbCinsiyet.SelectedIndex = -1;
             cmbKanGrubu.SelectedIndex = -1; cmbSigorta.SelectedIndex = -1;
             dgvHastalar.ClearSelection();
         }
