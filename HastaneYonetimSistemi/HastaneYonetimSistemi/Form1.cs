@@ -99,7 +99,6 @@ namespace HastaneYonetimSistemi
 
             // Menü Butonları (Dock.Top ters sırada eklenir)
             string[] menuItems = {
-                "Sistem Ayarları",
                 "Vezne & Faturalandırma",
                 "Yatan Hasta & Oda",
                 "Doktor Muayene",
@@ -187,9 +186,15 @@ namespace HastaneYonetimSistemi
             if (moduleName == "Hasta Kabul & Kayıt")
                 LoadModule(new UcHastaKabul());
             else if (moduleName == "Randevu İşlemleri")
-                LoadModule(new UcRandevu());
+                LoadModule(new UcSekmeli(
+                    ("Randevular", new UcRandevu()),
+                    ("Doktor Nöbetleri", Tanimlar.Nobet()),
+                    ("Poliklinikler", Tanimlar.Poliklinik()),
+                    ("Doktorlar", Tanimlar.Doktor())));
             else if (moduleName == "Doktor Muayene")
-                LoadModule(new UcDoktorMuayene());
+                LoadModule(new UcSekmeli(
+                    ("Muayene", new UcDoktorMuayene()),
+                    ("İlaç Tanımları", Tanimlar.Ilac())));
             else
                 LoadPlaceholder(moduleName);
         }
