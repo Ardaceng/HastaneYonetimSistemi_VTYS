@@ -22,6 +22,14 @@ namespace HastaneYonetimSistemi.Modules
             InitDummyData();
             BuildUI();
             dgvHastalar.DataSource = dtHastalar;
+
+            // Sütunlar sıkışmasın: ID gizli, genişlikler içeriğe göre, son sütun kalan boşluğu doldurur
+            dgvHastalar.Columns["ID"].Visible = false;
+            dgvHastalar.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
+            dgvHastalar.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
+            dgvHastalar.Columns["Cep Telefonu"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            foreach (DataGridViewColumn c in dgvHastalar.Columns)
+                c.MinimumWidth = 70;
         }
 
         // =========================================================================

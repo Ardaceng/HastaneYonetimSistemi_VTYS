@@ -116,6 +116,12 @@ namespace HastaneYonetimSistemi.Modules
             dgv.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
             dgv.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             dgv.ColumnHeadersHeight = 36;
+            dgv.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
+            dgv.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
+            dgv.DataBindingComplete += (s, e) =>
+            {
+                if (dgv.Columns.Count > 0) dgv.Columns[dgv.Columns.Count - 1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            };
             dgv.ColumnAdded += (s, e) => { if (e.Column.Name == "ID") e.Column.Visible = false; };
             dgv.CellClick += Dgv_CellClick;
 

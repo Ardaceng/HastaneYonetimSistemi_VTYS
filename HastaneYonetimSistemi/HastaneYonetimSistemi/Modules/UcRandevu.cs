@@ -22,6 +22,14 @@ namespace HastaneYonetimSistemi.Modules
             InitDummyData();
             BuildUI();
             dgvRandevular.DataSource = dtRandevular;
+
+            // Sütunlar sıkışmasın: ID gizli, genişlikler içeriğe göre, son sütun kalan boşluğu doldurur
+            dgvRandevular.Columns["ID"].Visible = false;
+            dgvRandevular.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
+            dgvRandevular.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
+            dgvRandevular.Columns["Durum"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            foreach (DataGridViewColumn c in dgvRandevular.Columns)
+                c.MinimumWidth = 70;
         }
 
         // =========================================================================
