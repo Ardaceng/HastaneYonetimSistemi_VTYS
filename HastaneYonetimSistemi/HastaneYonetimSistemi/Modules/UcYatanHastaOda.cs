@@ -46,10 +46,16 @@ namespace HastaneYonetimSistemi.Modules
             InitDummyData();
             BuildUI();
 
+           
             // Grid sütun ayarları
-            dgvYatislar.Columns["yatis_id"].Visible = false;
+            if (dgvYatislar.Columns["yatis_id"] != null)
+                dgvYatislar.Columns["yatis_id"].Visible = false;
+
             dgvYatislar.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
-            dgvYatislar.Columns["Tanı / Durum"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+
+            if (dgvYatislar.Columns["Tanı / Durum"] != null)
+                dgvYatislar.Columns["Tanı / Durum"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+
             foreach (DataGridViewColumn c in dgvYatislar.Columns) c.MinimumWidth = 70;
         }
 
@@ -137,12 +143,11 @@ namespace HastaneYonetimSistemi.Modules
             // ---- ARAMA ----
             var pnlSearch = new Panel { Dock = DockStyle.Top, Height = 50 };
             var lblAra = new Label { Text = "Hasta TC / Oda No Ara:", Font = new Font("Segoe UI", 10), AutoSize = true, Location = new Point(0, 14) };
-            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(165, 11), MaxLength = 20 };
+            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(210, 11), MaxLength = 20 };
             var btnSorgula = CreateActionButton("Sorgula", ThemeColors.DarkButton, 100, 30);
-            btnSorgula.Location = new Point(395, 10);
+            btnSorgula.Location = new Point(440, 10);
             btnSorgula.Click += BtnSorgula_Click;
             pnlSearch.Controls.AddRange(new Control[] { lblAra, txtAra, btnSorgula });
-
             // ---- SAĞ FORM PANELİ ----
             var pnlForm = new Panel { Dock = DockStyle.Right, Width = 310, BackColor = ThemeColors.ContentBg, Padding = new Padding(0, 10, 15, 10), AutoScroll = true };
 
@@ -253,12 +258,10 @@ namespace HastaneYonetimSistemi.Modules
         // =========================================================================
         private void BtnSorgula_Click(object sender, EventArgs e)
         {
-            // TODO [SQL - SELECT WHERE]: Arama veritabanında yapılacaksa:
-            // SELECT ... FROM yatis_kayitlari y JOIN kisiler k ON ...
-            // WHERE k.tc_kimlik ILIKE @filtre OR o.oda_no ILIKE @filtre;
             string f = txtAra.Text.Trim().Replace("'", "''");
             dtYatislar.DefaultView.RowFilter = string.IsNullOrEmpty(f) ? "" :
                 $"[Hasta TC] LIKE '%{f}%' OR [Hasta Ad Soyad] LIKE '%{f}%' OR [Oda No] LIKE '%{f}%'";
+            dgvYatislar.Refresh();
         }
 
         private void DgvYatislar_CellClick(object sender, DataGridViewCellEventArgs e)

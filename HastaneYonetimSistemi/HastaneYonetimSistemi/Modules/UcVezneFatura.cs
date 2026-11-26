@@ -52,10 +52,18 @@ namespace HastaneYonetimSistemi.Modules
             BuildUI();
 
             // Grid sütun ayarları
-            dgvFaturalar.Columns["fatura_id"].Visible = false;
+            if (dgvFaturalar.Columns["fatura_id"] != null)
+                dgvFaturalar.Columns["fatura_id"].Visible = false;
+
             dgvFaturalar.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
-            dgvFaturalar.Columns["Hasta Ad Soyad"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
-            foreach (DataGridViewColumn c in dgvFaturalar.Columns) c.MinimumWidth = 60;
+
+            if (dgvFaturalar.Columns["Hasta Ad Soyad"] != null)
+                dgvFaturalar.Columns["Hasta Ad Soyad"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+
+            foreach (DataGridViewColumn c in dgvFaturalar.Columns)
+            {
+                c.MinimumWidth = 70;
+            }
         }
 
         // =========================================================================
@@ -125,9 +133,9 @@ namespace HastaneYonetimSistemi.Modules
             // ---- ARAMA ----
             var pnlSearch = new Panel { Dock = DockStyle.Top, Height = 50 };
             var lblAra = new Label { Text = "Hasta TC / Fatura No Ara:", Font = new Font("Segoe UI", 10), AutoSize = true, Location = new Point(0, 14) };
-            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(180, 11), MaxLength = 25 };
+            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(225, 11), MaxLength = 25 };
             var btnSorgula = CreateActionButton("Sorgula", ThemeColors.DarkButton, 100, 30);
-            btnSorgula.Location = new Point(410, 10);
+            btnSorgula.Location = new Point(455, 10);
             btnSorgula.Click += BtnSorgula_Click;
             pnlSearch.Controls.AddRange(new Control[] { lblAra, txtAra, btnSorgula });
 
