@@ -45,11 +45,14 @@ namespace HastaneYonetimSistemi.Modules
             InitDummyData();
             BuildUI();
 
-            // Açılışta ilk muayene kaydını ve ona ait reçete/tahlilleri otomatik yükle
-            if (dgvMuayeneler.Rows.Count > 0)
+            // Açılışta ilk muayene kaydını otomatik yükle.
+            // DataGridView satırları render edilmeden önce Rows["kolon"] erişimi NullReferenceException
+            // fırlatır; bu yüzden HandleCreated ile erteleniyor.
+            this.HandleCreated += (s, e) =>
             {
-                DgvMuayeneler_CellClick(dgvMuayeneler, new DataGridViewCellEventArgs(0, 0));
-            }
+                if (dgvMuayeneler.Rows.Count > 0)
+                    DgvMuayeneler_CellClick(dgvMuayeneler, new DataGridViewCellEventArgs(0, 0));
+            };
         }
 
         private void InitDummyData()
