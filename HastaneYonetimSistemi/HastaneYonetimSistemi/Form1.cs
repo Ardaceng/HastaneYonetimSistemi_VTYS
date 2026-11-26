@@ -195,6 +195,12 @@ namespace HastaneYonetimSistemi
                 LoadModule(new UcSekmeli(
                     ("Muayene", new UcDoktorMuayene()),
                     ("İlaç Tanımları", Tanimlar.Ilac())));
+            else if (moduleName == "Yatan Hasta & Oda")
+                LoadModule(new UcSekmeli(
+                    ("Yatış Kayıtları & Oda Yönetimi", new UcYatanHastaOda())));
+            else if (moduleName == "Vezne & Faturalandırma")
+                LoadModule(new UcSekmeli(
+                    ("Fatura İşlemleri", new UcVezneFatura())));
             else
                 LoadPlaceholder(moduleName);
         }
