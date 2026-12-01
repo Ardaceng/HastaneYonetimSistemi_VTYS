@@ -200,7 +200,8 @@ namespace HastaneYonetimSistemi
                     ("Yatış Kayıtları & Oda Yönetimi", new UcYatanHastaOda())));
             else if (moduleName == "Vezne & Faturalandırma")
                 LoadModule(new UcSekmeli(
-                    ("Fatura İşlemleri", new UcVezneFatura())));
+                    ("Fatura İşlemleri", new UcVezneFatura()),
+                    ("Fiyat Tarifesi", Tanimlar.FiyatTarifesi())));
             else
                 LoadPlaceholder(moduleName);
         }

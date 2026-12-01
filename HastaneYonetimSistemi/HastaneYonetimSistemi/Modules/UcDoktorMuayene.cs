@@ -86,6 +86,24 @@ namespace HastaneYonetimSistemi.Modules
                 "Kan basıncı 130/85 mmHg, nabız 88/dk.",
                 "Hipertansiyon şüphesi — ilaç başlandı.",
                 DateTime.Today.ToString("yyyy-MM-dd"));
+            dtMuayeneler.Rows.Add(2, 4, "41234567890", "Ayşe Çelik", "Dr. Ali Arda Dilek",
+                DateTime.Today.ToString("yyyy-MM-dd"), "11:00",
+                "Göğüs sıkışması ve çarpıntı.",
+                "EKG sinüs taşikardisi, tansiyon 140/90 mmHg.",
+                "Aritmi değerlendirmesi — kardiyoloji takibi.",
+                DateTime.Today.ToString("yyyy-MM-dd"));
+            dtMuayeneler.Rows.Add(3, 6, "63456789012", "Fatma Yıldız", "Dr. Oktay Sürmeli",
+                DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"), "15:30",
+                "Sağ dizde şişlik ve yürümede zorluk.",
+                "Eklem aralığında daralma, hassasiyet mevcut.",
+                "Menisküs yırtığı şüphesi — MR istendi.",
+                DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"));
+            dtMuayeneler.Rows.Add(4, 7, "74567890123", "Caner Koç", "Dr. Yusuf Sunav",
+                DateTime.Today.ToString("yyyy-MM-dd"), "13:30",
+                "Boğaz ağrısı ve yüksek ateş.",
+                "Tonsiller hiperemik, ateş 38.4 C.",
+                "Akut tonsillit — antibiyotik tedavisi.",
+                DateTime.Today.ToString("yyyy-MM-dd"));
 
             // TODO [SQL - SELECT]: SELECT ilac_id, ilac_adi, barkod, etken_madde, kullanim_sekli FROM ilaclar ORDER BY ilac_adi;
             dtIlaclar = new DataTable();
@@ -100,6 +118,12 @@ namespace HastaneYonetimSistemi.Modules
             dtIlaclar.Rows.Add(4, "Deximol 500mg", "8699514010029", "Parasetamol + Klorfeniramin", "8 saatte bir");
             dtIlaclar.Rows.Add(5, "Dikloron 50mg", "8699541010015", "Diklofenak Sodyum", "Tok karnına");
             dtIlaclar.Rows.Add(6, "Nurofen 400mg", "8699578010012", "İbuprofen", "Tok karnına");
+            dtIlaclar.Rows.Add(7, "Majezik 100mg", "8699569010034", "Flurbiprofen", "Günde 2 kez tok");
+            dtIlaclar.Rows.Add(8, "Lansor 30mg", "8699569020045", "Lansoprazol", "Sabah aç karnına");
+            dtIlaclar.Rows.Add(9, "Beloc Zok 50mg", "8699786030019", "Metoprolol Süksinat", "Sabah 1 kez");
+            dtIlaclar.Rows.Add(10, "Ventolin İnhaler", "8699522520021", "Salbutamol", "Nefes darlığında 2 puf");
+            dtIlaclar.Rows.Add(11, "Dolorex 50mg", "8699514090088", "Diklofenak Potasyum", "Ağrı olduğunda tok");
+            dtIlaclar.Rows.Add(12, "Arveles 25mg", "8699832010052", "Deksketoprofen", "Günde en fazla 3 kez");
 
             // TODO [SQL - SELECT]:
             // SELECT recete_id, muayene_id, barkod_no, yazilma_tarihi, gecerlilik_suresi
@@ -111,6 +135,9 @@ namespace HastaneYonetimSistemi.Modules
                 ("gecerlilik_suresi", typeof(int))
             }) dtReceteler.Columns.Add(col, type);
             dtReceteler.Rows.Add(1, 1, "RX202611241001", DateTime.Today.ToString("yyyy-MM-dd"), 7);
+            dtReceteler.Rows.Add(2, 2, "RX202611241002", DateTime.Today.ToString("yyyy-MM-dd"), 10);
+            dtReceteler.Rows.Add(3, 3, "RX202611231003", DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"), 14);
+            dtReceteler.Rows.Add(4, 4, "RX202611241004", DateTime.Today.ToString("yyyy-MM-dd"), 7);
 
             // TODO [SQL - SELECT]:
             // SELECT ri.id, ri.recete_id, ri.ilac_id, i.ilac_adi, ri.doz, ri.kutu_adedi, ri.kullanim_suresi
@@ -125,6 +152,11 @@ namespace HastaneYonetimSistemi.Modules
                 ("Kutu Adedi", typeof(int)), ("Kullanım Süresi (gün)", typeof(int))
             }) dtReceteIlaclari.Columns.Add(col, type);
             dtReceteIlaclari.Rows.Add(1, 1, 1, 1, "Parol 500mg", "1x2 (sabah/akşam)", 2, 7);
+            dtReceteIlaclari.Rows.Add(2, 2, 2, 9, "Beloc Zok 50mg", "1x1 (sabah)", 1, 30);
+            dtReceteIlaclari.Rows.Add(3, 2, 2, 3, "Coraspin 100mg", "1x1 (tok)", 1, 30);
+            dtReceteIlaclari.Rows.Add(4, 3, 3, 5, "Dikloron 50mg", "2x1 (tok)", 1, 10);
+            dtReceteIlaclari.Rows.Add(5, 4, 4, 2, "Augmentin 1g", "2x1 (12 saatte bir)", 1, 7);
+            dtReceteIlaclari.Rows.Add(6, 4, 4, 7, "Majezik 100mg", "2x1 (tok)", 1, 5);
 
             // TODO [SQL - SELECT]:
             // SELECT tahlil_id, muayene_id, tahlil_turu, istek_tarihi, sonuc_degeri, referans_araligi, durum
@@ -136,7 +168,12 @@ namespace HastaneYonetimSistemi.Modules
                 ("Sonuç Değeri", typeof(string)), ("Referans Aralığı", typeof(string)),
                 ("Durum", typeof(string))
             }) dtTahliller.Columns.Add(col, type);
-            dtTahliller.Rows.Add(1, 1, "Tam Kan", DateTime.Today.ToString("yyyy-MM-dd"), "", "4000-11000 /µL", "İstendi");
+            dtTahliller.Rows.Add(1, 1, "Tam Kan", DateTime.Today.ToString("yyyy-MM-dd"), "8200 /µL", "4000-11000 /µL", "Sonuçlandı");
+            dtTahliller.Rows.Add(2, 2, "EKG", DateTime.Today.ToString("yyyy-MM-dd"), "Sinüs Taşikardisi", "60-100 /dk", "Sonuçlandı");
+            dtTahliller.Rows.Add(3, 2, "Biyokimya", DateTime.Today.ToString("yyyy-MM-dd"), "Troponin < 0.01", "0-0.04 ng/mL", "Sonuçlandı");
+            dtTahliller.Rows.Add(4, 3, "MR", DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"), "Grade 2 Menisküs", "Normal", "Sonuçlandı");
+            dtTahliller.Rows.Add(5, 3, "Röntgen", DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"), "Kırık yok", "Normal", "Sonuçlandı");
+            dtTahliller.Rows.Add(6, 4, "Tam Kan", DateTime.Today.ToString("yyyy-MM-dd"), "", "4000-11000 /µL", "İstendi");
         }
 
         // =========================================================================
@@ -236,6 +273,8 @@ namespace HastaneYonetimSistemi.Modules
             // ORDER BY r.randevu_tarihi, r.randevu_saati;
             cmbRandevu.Items.Add("12907520331 - Ahmet Yılmaz  " + DateTime.Today.ToString("yyyy-MM-dd") + " 09:30  [ID:1]");
             cmbRandevu.Items.Add("35678901235 - Mehmet Demir  " + DateTime.Today.AddDays(1).ToString("yyyy-MM-dd") + " 14:00  [ID:3]");
+            cmbRandevu.Items.Add("52345678901 - Emre Arslan  " + DateTime.Today.AddDays(1).ToString("yyyy-MM-dd") + " 09:00  [ID:5]");
+            cmbRandevu.Items.Add("85678901234 - Elif Aydın  " + DateTime.Today.AddDays(2).ToString("yyyy-MM-dd") + " 10:00  [ID:8]");
             pnlM.Controls.Add(cmbRandevu);
             y += 44;
 
@@ -298,7 +337,7 @@ namespace HastaneYonetimSistemi.Modules
             Lbl(pnlT, "Tahlil Türü *", ref yt, labelOnly: true);
             cmbTahlilTuru = new ComboBox { Font = new Font("Segoe UI", 10f), Width = 280,
                 Location = new Point(10, yt), DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbTahlilTuru.Items.AddRange(new string[] { "Tam Kan", "MR", "Röntgen" });
+            cmbTahlilTuru.Items.AddRange(new string[] { "Tam Kan", "Biyokimya", "İdrar Tahlili", "EKG", "Röntgen", "Ultrason", "MR" });
             pnlT.Controls.Add(cmbTahlilTuru);
             yt += 44;
 
@@ -787,6 +826,12 @@ namespace HastaneYonetimSistemi.Modules
             else if (randevuId == 3)
             { tc = "35678901235"; adSoyad = "Mehmet Demir";  doktor = "Dr. Oktay Sürmeli";
               tarih = DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"); saat = "14:00"; }
+            else if (randevuId == 5)
+            { tc = "52345678901"; adSoyad = "Emre Arslan";   doktor = "Dr. Yusuf Sunav";
+              tarih = DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"); saat = "09:00"; }
+            else if (randevuId == 8)
+            { tc = "85678901234"; adSoyad = "Elif Aydın";    doktor = "Dr. Ali Arda Dilek";
+              tarih = DateTime.Today.AddDays(2).ToString("yyyy-MM-dd"); saat = "10:00"; }
             else
             { tc = ""; adSoyad = ""; doktor = ""; tarih = DateTime.Today.ToString("yyyy-MM-dd"); saat = ""; }
         }

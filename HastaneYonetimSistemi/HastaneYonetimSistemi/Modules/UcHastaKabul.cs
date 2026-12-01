@@ -59,6 +59,11 @@ namespace HastaneYonetimSistemi.Modules
             dtHastalar.Rows.Add(1, "12907520331", "Ahmet", "Yılmaz", "1990-05-14", "Erkek", "A Rh+", "SGK", "5321112233");
             dtHastalar.Rows.Add(2, "24567891234", "Zeynep", "Kaya", "1995-08-22", "Kadın", "0 Rh+", "Özel Sigorta", "5424445566");
             dtHastalar.Rows.Add(3, "35678901235", "Mehmet", "Demir", "1985-11-03", "Erkek", "B Rh-", "SGK", "5557778899");
+            dtHastalar.Rows.Add(4, "41234567890", "Ayşe", "Çelik", "1992-03-19", "Kadın", "AB Rh+", "SGK", "5332223344");
+            dtHastalar.Rows.Add(5, "52345678901", "Emre", "Arslan", "1988-07-08", "Erkek", "A Rh-", "Ücretli", "5443334455");
+            dtHastalar.Rows.Add(6, "63456789012", "Fatma", "Yıldız", "1979-12-27", "Kadın", "0 Rh-", "SGK", "5056667788");
+            dtHastalar.Rows.Add(7, "74567890123", "Caner", "Koç", "2000-01-15", "Erkek", "B Rh+", "Özel Sigorta", "5308889900");
+            dtHastalar.Rows.Add(8, "85678901234", "Elif", "Aydın", "1998-09-30", "Kadın", "A Rh+", "SGK", "5419990011");
         }
 
         // =========================================================================

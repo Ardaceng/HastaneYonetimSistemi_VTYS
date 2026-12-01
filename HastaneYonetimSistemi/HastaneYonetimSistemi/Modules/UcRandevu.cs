@@ -62,6 +62,11 @@ namespace HastaneYonetimSistemi.Modules
             dtRandevular.Rows.Add(1, "12907520331", "Ahmet Yılmaz", "Kardiyoloji", "Dr. Ali Arda Dilek", DateTime.Today.ToString("yyyy-MM-dd"), "09:30", "Bekliyor");
             dtRandevular.Rows.Add(2, "24567891234", "Zeynep Kaya", "Dahiliye (İç Hastalıkları)", "Dr. Yusuf Sunav", DateTime.Today.ToString("yyyy-MM-dd"), "10:30", "Tamamlandı");
             dtRandevular.Rows.Add(3, "35678901235", "Mehmet Demir", "Ortopedi", "Dr. Oktay Sürmeli", DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"), "14:00", "Bekliyor");
+            dtRandevular.Rows.Add(4, "41234567890", "Ayşe Çelik", "Kardiyoloji", "Dr. Ali Arda Dilek", DateTime.Today.ToString("yyyy-MM-dd"), "11:00", "Tamamlandı");
+            dtRandevular.Rows.Add(5, "52345678901", "Emre Arslan", "Göz Hastalıkları", "Dr. Yusuf Sunav", DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"), "09:00", "Bekliyor");
+            dtRandevular.Rows.Add(6, "63456789012", "Fatma Yıldız", "Ortopedi", "Dr. Oktay Sürmeli", DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"), "15:30", "Tamamlandı");
+            dtRandevular.Rows.Add(7, "74567890123", "Caner Koç", "Kulak Burun Boğaz", "Dr. Yusuf Sunav", DateTime.Today.ToString("yyyy-MM-dd"), "13:30", "Tamamlandı");
+            dtRandevular.Rows.Add(8, "85678901234", "Elif Aydın", "Nöroloji", "Dr. Ali Arda Dilek", DateTime.Today.AddDays(2).ToString("yyyy-MM-dd"), "10:00", "Bekliyor");
         }
 
         // =========================================================================
@@ -112,7 +117,7 @@ namespace HastaneYonetimSistemi.Modules
 
             // TODO [SQL - SELECT]: Poliklinik listesi veritabanından çekilecek:
             // SELECT poliklinik_id, poliklinik_adi FROM poliklinikler WHERE aktif_mi = true;
-            string[] poliklinikler = { "Kardiyoloji", "Dahiliye (İç Hastalıkları)", "Ortopedi" };
+            string[] poliklinikler = { "Kardiyoloji", "Dahiliye (İç Hastalıkları)", "Ortopedi", "Göz Hastalıkları", "Kulak Burun Boğaz", "Nöroloji" };
             cmbPoliklinik = AddComboField(pnlForm, "Poliklinik", poliklinikler, ref y);
 
             // TODO [SQL - SELECT]: Doktor listesi veritabanından çekilecek:
