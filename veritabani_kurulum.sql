@@ -1,10 +1,9 @@
 -- =============================================================================
 -- HASTANE YÖNETİM SİSTEMİ (VTYS) - POSTGRESQL VERİTABANI KURULUM SCRİPTİ
--- Toplam 4 Modül, 16 Tablo (iskurallar.docx ile birebir uyumlu)
+-- Toplam 4 Modül, 17 Tablo (iskurallar.docx ile birebir uyumlu)
 -- =============================================================================
 
 -- (İsteğe bağlı) Yeniden çalıştırıldığında hata almamak için tabloları ters sırayla temizler:
-DROP TABLE IF EXISTS hizmet_tarifeleri CASCADE;
 DROP TABLE IF EXISTS faturalar CASCADE;
 DROP TABLE IF EXISTS yatis_kayitlari CASCADE;
 DROP TABLE IF EXISTS yataklar CASCADE;
@@ -19,12 +18,23 @@ DROP TABLE IF EXISTS randevular CASCADE;
 DROP TABLE IF EXISTS doktorlar CASCADE;
 DROP TABLE IF EXISTS personeller CASCADE;
 DROP TABLE IF EXISTS poliklinikler CASCADE;
+DROP TABLE IF EXISTS hizmet_tarifeleri CASCADE;
 DROP TABLE IF EXISTS hastalar CASCADE;
 DROP TABLE IF EXISTS kisiler CASCADE;
 
 -- =============================================================================
+-- 0. MERKEZİ FİYATLANDIRMA (REFERANS / TARİFE TABLOSU)
+-- poliklinikler, ilaclar ve tahlil_sonuclari tabloları tarife_id (FK) ile buraya bağlanır.
+-- =============================================================================
+CREATE TABLE hizmet_tarifeleri (
+    tarife_id   SERIAL PRIMARY KEY,
+    kategori    VARCHAR(50) NOT NULL, -- Muayene, Tahlil / Görüntüleme, Oda (Günlük), İlaç (Kutu)
+    hizmet_adi  VARCHAR(100) NOT NULL UNIQUE,
+    birim_fiyat NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (birim_fiyat >= 0)
+);
+
+-- =============================================================================
 -- 1. İNSAN KAYNAKLARI, ROL VE KALITIM MODÜLÜ (4 Tablo) + POLİKLİNİKLER
--- (doktorlar tablosu poliklinikler'e FK ile bağlı olduğu için poliklinikler önce oluşturulur)
 -- =============================================================================
 
 -- 1.1 Üst Tablo: kisiler
@@ -47,12 +57,13 @@ CREATE TABLE hastalar (
     sigorta_turu    VARCHAR(30)
 );
 
--- 2.1 Poliklinikler (Doktor bağlantısı için önce oluşturulur)
+-- 2.1 Poliklinikler (Muayene ücreti için hizmet_tarifeleri'ne FK ile bağlı)
 CREATE TABLE poliklinikler (
     poliklinik_id  SERIAL PRIMARY KEY,
     poliklinik_adi VARCHAR(100) NOT NULL UNIQUE,
     kat_bilgisi    VARCHAR(30),
-    aktif_mi       BOOLEAN NOT NULL DEFAULT TRUE
+    aktif_mi       BOOLEAN NOT NULL DEFAULT TRUE,
+    tarife_id      INT REFERENCES hizmet_tarifeleri(tarife_id) ON DELETE SET NULL
 );
 
 -- 1.3 Alt Tablo (1:1 Kalıtım): personeller
@@ -118,13 +129,14 @@ CREATE TABLE receteler (
     gecerlilik_suresi INT NOT NULL DEFAULT 7
 );
 
--- 3.2 İlaçlar
+-- 3.2 İlaçlar (İlaç kutu fiyatı için hizmet_tarifeleri'ne FK ile bağlı)
 CREATE TABLE ilaclar (
     ilac_id        SERIAL PRIMARY KEY,
     ilac_adi       VARCHAR(100) NOT NULL,
     barkod         VARCHAR(30) UNIQUE,
     etken_madde    VARCHAR(100),
-    kullanim_sekli VARCHAR(100)
+    kullanim_sekli VARCHAR(100),
+    tarife_id      INT REFERENCES hizmet_tarifeleri(tarife_id) ON DELETE SET NULL
 );
 
 -- 3.3 Reçete İlaçları (Çoka-Çok N:M Ara Tablo)
@@ -138,28 +150,30 @@ CREATE TABLE recete_ilaclari (
     UNIQUE (recete_id, ilac_id)
 );
 
--- 3.4 Tahlil Sonuçları
+-- 3.4 Tahlil Sonuçları (Tahlil ücreti için hizmet_tarifeleri'ne FK ile bağlı)
 CREATE TABLE tahlil_sonuclari (
     tahlil_id        SERIAL PRIMARY KEY,
     muayene_id       INT NOT NULL REFERENCES muayeneler(muayene_id) ON DELETE CASCADE,
-    tahlil_turu      VARCHAR(50) NOT NULL, -- Tam Kan, MR, Röntgen
+    tahlil_turu      VARCHAR(50) NOT NULL, -- Tam Kan, Biyokimya, EKG, MR, Röntgen vb.
     istek_tarihi     DATE NOT NULL DEFAULT CURRENT_DATE,
     sonuc_degeri     VARCHAR(100),
     referans_araligi VARCHAR(100),
-    durum            VARCHAR(30) NOT NULL DEFAULT 'İstendi' -- İstendi, Sonuçlandı
+    durum            VARCHAR(30) NOT NULL DEFAULT 'İstendi', -- İstendi, Sonuçlandı
+    tarife_id        INT REFERENCES hizmet_tarifeleri(tarife_id) ON DELETE SET NULL
 );
 
 -- =============================================================================
 -- 4. YATAN HASTA, ODA VE FATURALANDIRMA MODÜLÜ (4 Tablo)
 -- =============================================================================
 
--- 4.1 Odalar
+-- 4.1 Odalar (Günlük oda ücreti hem gunluk_ucret hem de hizmet_tarifeleri FK ile bağlı)
 CREATE TABLE odalar (
     oda_id       SERIAL PRIMARY KEY,
     oda_numarasi VARCHAR(10) NOT NULL UNIQUE,
     kat          VARCHAR(20),
     oda_tipi     VARCHAR(30) NOT NULL, -- Standart, Yoğun Bakım, VIP
-    gunluk_ucret NUMERIC(10, 2) NOT NULL DEFAULT 0
+    gunluk_ucret NUMERIC(10, 2) NOT NULL DEFAULT 0,
+    tarife_id    INT REFERENCES hizmet_tarifeleri(tarife_id) ON DELETE SET NULL
 );
 
 -- 4.2 Yataklar
@@ -190,12 +204,4 @@ CREATE TABLE faturalar (
     toplam_tutar  NUMERIC(10, 2) NOT NULL DEFAULT 0,
     odeme_durumu  VARCHAR(30) NOT NULL DEFAULT 'Ödenmedi', -- Ödenmedi, Ödendi
     fatura_tarihi DATE NOT NULL DEFAULT CURRENT_DATE
-);
-
--- 4.5 Hizmet & Fiyat Tarifesi (Vezne - Fiyat Tarifesi sekmesi)
-CREATE TABLE hizmet_tarifeleri (
-    tarife_id   SERIAL PRIMARY KEY,
-    kategori    VARCHAR(50) NOT NULL, -- Muayene, Tahlil / Görüntüleme, Oda (Günlük), İlaç (Kutu)
-    hizmet_adi  VARCHAR(100) NOT NULL UNIQUE,
-    birim_fiyat NUMERIC(10, 2) NOT NULL DEFAULT 0
 );

@@ -4,6 +4,26 @@
 -- NOT: Önce veritabani_kurulum.sql dosyasını çalıştırıp tabloları oluşturun.
 -- =============================================================================
 
+-- 0. HİZMET & FİYAT TARİFESİ (Önce eklenir; poliklinikler, ilaclar, tahlil_sonuclari ve odalar buraya FK ile bağlıdır)
+INSERT INTO hizmet_tarifeleri (tarife_id, kategori, hizmet_adi, birim_fiyat) VALUES
+(1,  'Muayene',              'Dahiliye Muayenesi',                  450.00),
+(2,  'Muayene',              'Kardiyoloji Muayenesi',               600.00),
+(3,  'Muayene',              'Ortopedi Muayenesi',                  550.00),
+(4,  'Muayene',              'Göz / KBB / Nöroloji Muayenesi',      500.00),
+(5,  'Tahlil / Görüntüleme', 'Tam Kan Sayımı',                      250.00),
+(6,  'Tahlil / Görüntüleme', 'Biyokimya Paneli',                    300.00),
+(7,  'Tahlil / Görüntüleme', 'İdrar Tahlili',                       150.00),
+(8,  'Tahlil / Görüntüleme', 'EKG',                                 200.00),
+(9,  'Tahlil / Görüntüleme', 'Röntgen',                             350.00),
+(10, 'Tahlil / Görüntüleme', 'Ultrason',                            500.00),
+(11, 'Tahlil / Görüntüleme', 'MR Görüntüleme',                      1500.00),
+(12, 'Oda (Günlük)',         'Standart Oda (Günlük)',               750.00),
+(13, 'Oda (Günlük)',         'VIP Oda (Günlük)',                    1800.00),
+(14, 'Oda (Günlük)',         'Yoğun Bakım (Günlük)',                3000.00),
+(15, 'İlaç (Kutu)',          'Parol 500mg / Standart Ağrı Kesici',  75.00),
+(16, 'İlaç (Kutu)',          'Augmentin 1g / Antibiyotik',          180.00),
+(17, 'İlaç (Kutu)',          'Beloc Zok / Kardiyoloji İlacı',       220.00);
+
 -- 1. KİŞİLER (1-8: Hastalar, 9-11: Doktorlar)
 INSERT INTO kisiler (kisi_id, tc_kimlik, ad, soyad, dogum_tarihi, cinsiyet, telefon) VALUES
 (1,  '12907520331', 'Ahmet',    'Yılmaz',  '1990-05-14', 'Erkek', '5321112233'),
@@ -29,14 +49,14 @@ INSERT INTO hastalar (hasta_id, kan_grubu, sigorta_turu) VALUES
 (7, 'B Rh+',  'Özel Sigorta'),
 (8, 'A Rh+',  'SGK');
 
--- 3. POLİKLİNİKLER
-INSERT INTO poliklinikler (poliklinik_id, poliklinik_adi, kat_bilgisi, aktif_mi) VALUES
-(1, 'Kardiyoloji',                '2. Kat', TRUE),
-(2, 'Dahiliye (İç Hastalıkları)', '1. Kat', TRUE),
-(3, 'Ortopedi',                   'Zemin',  TRUE),
-(4, 'Göz Hastalıkları',           '1. Kat', TRUE),
-(5, 'Kulak Burun Boğaz',          '2. Kat', TRUE),
-(6, 'Nöroloji',                   '3. Kat', TRUE);
+-- 3. POLİKLİNİKLER (tarife_id -> muayene ücreti)
+INSERT INTO poliklinikler (poliklinik_id, poliklinik_adi, kat_bilgisi, aktif_mi, tarife_id) VALUES
+(1, 'Kardiyoloji',                '2. Kat', TRUE, 2),
+(2, 'Dahiliye (İç Hastalıkları)', '1. Kat', TRUE, 1),
+(3, 'Ortopedi',                   'Zemin',  TRUE, 3),
+(4, 'Göz Hastalıkları',           '1. Kat', TRUE, 4),
+(5, 'Kulak Burun Boğaz',          '2. Kat', TRUE, 4),
+(6, 'Nöroloji',                   '3. Kat', TRUE, 4);
 
 -- 4. PERSONELLER (Kalıtım: kisi_id 9-11)
 INSERT INTO personeller (personel_id, sicil_no, ise_giris_tarihi, personel_tipi, maas) VALUES
@@ -76,20 +96,20 @@ INSERT INTO doktor_nobetleri (nobet_id, personel_id, nobet_tarihi, baslangic_saa
 (4, 9,  CURRENT_DATE + 2, '00:00', '08:00'),
 (5, 10, CURRENT_DATE + 3, '08:00', '16:00');
 
--- 9. İLAÇLAR (12 İlaç)
-INSERT INTO ilaclar (ilac_id, ilac_adi, barkod, etken_madde, kullanim_sekli) VALUES
-(1,  'Parol 500mg',      '8699546010011', 'Parasetamol',                   'Tok karnına ağızdan'),
-(2,  'Augmentin 1g',     '8699522090018', 'Amoksisilin + Klavulanik Asit', '12 saatte bir tok'),
-(3,  'Coraspin 100mg',   '8699546040018', 'Asetilsalisilik Asit',          'Günde 1 kez tok'),
-(4,  'Deximol 500mg',    '8699514010029', 'Parasetamol + Klorfeniramin',   '8 saatte bir'),
-(5,  'Dikloron 50mg',    '8699541010015', 'Diklofenak Sodyum',             'Tok karnına'),
-(6,  'Nurofen 400mg',    '8699578010012', 'İbuprofen',                     'Tok karnına'),
-(7,  'Majezik 100mg',    '8699569010034', 'Flurbiprofen',                  'Günde 2 kez tok'),
-(8,  'Lansor 30mg',      '8699569020045', 'Lansoprazol',                   'Sabah aç karnına'),
-(9,  'Beloc Zok 50mg',   '8699786030019', 'Metoprolol Süksinat',           'Sabah 1 kez'),
-(10, 'Ventolin İnhaler', '8699522520021', 'Salbutamol',                    'Nefes darlığında 2 puf'),
-(11, 'Dolorex 50mg',     '8699514090088', 'Diklofenak Potasyum',           'Ağrı olduğunda tok'),
-(12, 'Arveles 25mg',     '8699832010052', 'Deksketoprofen',                'Günde en fazla 3 kez');
+-- 9. İLAÇLAR (tarife_id -> kutu fiyatı)
+INSERT INTO ilaclar (ilac_id, ilac_adi, barkod, etken_madde, kullanim_sekli, tarife_id) VALUES
+(1,  'Parol 500mg',      '8699546010011', 'Parasetamol',                   'Tok karnına ağızdan',     15),
+(2,  'Augmentin 1g',     '8699522090018', 'Amoksisilin + Klavulanik Asit', '12 saatte bir tok',       16),
+(3,  'Coraspin 100mg',   '8699546040018', 'Asetilsalisilik Asit',          'Günde 1 kez tok',         15),
+(4,  'Deximol 500mg',    '8699514010029', 'Parasetamol + Klorfeniramin',   '8 saatte bir',            15),
+(5,  'Dikloron 50mg',    '8699541010015', 'Diklofenak Sodyum',             'Tok karnına',             15),
+(6,  'Nurofen 400mg',    '8699578010012', 'İbuprofen',                     'Tok karnına',             15),
+(7,  'Majezik 100mg',    '8699569010034', 'Flurbiprofen',                  'Günde 2 kez tok',         15),
+(8,  'Lansor 30mg',      '8699569020045', 'Lansoprazol',                   'Sabah aç karnına',        15),
+(9,  'Beloc Zok 50mg',   '8699786030019', 'Metoprolol Süksinat',           'Sabah 1 kez',             17),
+(10, 'Ventolin İnhaler', '8699522520021', 'Salbutamol',                    'Nefes darlığında 2 puf',  16),
+(11, 'Dolorex 50mg',     '8699514090088', 'Diklofenak Potasyum',           'Ağrı olduğunda tok',      15),
+(12, 'Arveles 25mg',     '8699832010052', 'Deksketoprofen',                'Günde en fazla 3 kez',    15);
 
 -- 10. REÇETELER
 INSERT INTO receteler (recete_id, muayene_id, barkod_no, yazilma_tarihi, gecerlilik_suresi) VALUES
@@ -107,23 +127,23 @@ INSERT INTO recete_ilaclari (id, recete_id, ilac_id, doz, kutu_adedi, kullanim_s
 (5, 4, 2, '2x1 (12 saatte bir)', 1, 7),
 (6, 4, 7, '2x1 (tok)',           1, 5);
 
--- 12. TAHLİL SONUÇLARI
-INSERT INTO tahlil_sonuclari (tahlil_id, muayene_id, tahlil_turu, istek_tarihi, sonuc_degeri, referans_araligi, durum) VALUES
-(1, 1, 'Tam Kan',   CURRENT_DATE,     '8200 /µL',          '4000-11000 /µL', 'Sonuçlandı'),
-(2, 2, 'EKG',       CURRENT_DATE,     'Sinüs Taşikardisi', '60-100 /dk',     'Sonuçlandı'),
-(3, 2, 'Biyokimya', CURRENT_DATE,     'Troponin < 0.01',   '0-0.04 ng/mL',   'Sonuçlandı'),
-(4, 3, 'MR',        CURRENT_DATE - 1, 'Grade 2 Menisküs',  'Normal',         'Sonuçlandı'),
-(5, 3, 'Röntgen',   CURRENT_DATE - 1, 'Kırık yok',         'Normal',         'Sonuçlandı'),
-(6, 4, 'Tam Kan',   CURRENT_DATE,     NULL,                '4000-11000 /µL', 'İstendi');
+-- 12. TAHLİL SONUÇLARI (tarife_id -> tahlil ücreti)
+INSERT INTO tahlil_sonuclari (tahlil_id, muayene_id, tahlil_turu, istek_tarihi, sonuc_degeri, referans_araligi, durum, tarife_id) VALUES
+(1, 1, 'Tam Kan',   CURRENT_DATE,     '8200 /µL',          '4000-11000 /µL', 'Sonuçlandı', 5),
+(2, 2, 'EKG',       CURRENT_DATE,     'Sinüs Taşikardisi', '60-100 /dk',     'Sonuçlandı', 8),
+(3, 2, 'Biyokimya', CURRENT_DATE,     'Troponin < 0.01',   '0-0.04 ng/mL',   'Sonuçlandı', 6),
+(4, 3, 'MR',        CURRENT_DATE - 1, 'Grade 2 Menisküs',  'Normal',         'Sonuçlandı', 11),
+(5, 3, 'Röntgen',   CURRENT_DATE - 1, 'Kırık yok',         'Normal',         'Sonuçlandı', 9),
+(6, 4, 'Tam Kan',   CURRENT_DATE,     NULL,                '4000-11000 /µL', 'İstendi',    5);
 
--- 13. ODALAR
-INSERT INTO odalar (oda_id, oda_numarasi, kat, oda_tipi, gunluk_ucret) VALUES
-(1, '101',  '1. Kat', 'Standart',    750.00),
-(2, '102',  '1. Kat', 'Standart',    750.00),
-(3, '201',  '2. Kat', 'VIP',         1800.00),
-(4, '202',  '2. Kat', 'VIP',         1800.00),
-(5, 'YB-1', 'Zemin',  'Yoğun Bakım', 3000.00),
-(6, 'YB-2', 'Zemin',  'Yoğun Bakım', 3000.00);
+-- 13. ODALAR (tarife_id -> günlük oda ücreti)
+INSERT INTO odalar (oda_id, oda_numarasi, kat, oda_tipi, gunluk_ucret, tarife_id) VALUES
+(1, '101',  '1. Kat', 'Standart',    750.00,  12),
+(2, '102',  '1. Kat', 'Standart',    750.00,  12),
+(3, '201',  '2. Kat', 'VIP',         1800.00, 13),
+(4, '202',  '2. Kat', 'VIP',         1800.00, 13),
+(5, 'YB-1', 'Zemin',  'Yoğun Bakım', 3000.00, 14),
+(6, 'YB-2', 'Zemin',  'Yoğun Bakım', 3000.00, 14);
 
 -- 14. YATAKLAR (Yatak 1 ve Yatak 6 şu an aktif yatış nedeniyle DOLU)
 INSERT INTO yataklar (yatak_id, oda_id, yatak_numarasi, dolu_mu) VALUES
@@ -152,30 +172,10 @@ INSERT INTO faturalar (fatura_id, hasta_id, muayene_id, yatis_id, toplam_tutar, 
 (5, 6, 3,    4,    8475.00, 'Ödenmedi', CURRENT_DATE - 1),
 (6, 7, 4,    NULL, 1005.00, 'Ödendi',   CURRENT_DATE);
 
--- 17. HİZMET & FİYAT TARİFESİ
-INSERT INTO hizmet_tarifeleri (kategori, hizmet_adi, birim_fiyat) VALUES
-('Muayene',              'Dahiliye Muayenesi',                  450.00),
-('Muayene',              'Kardiyoloji Muayenesi',               600.00),
-('Muayene',              'Ortopedi Muayenesi',                  550.00),
-('Muayene',              'Göz / KBB / Nöroloji Muayenesi',      500.00),
-('Tahlil / Görüntüleme', 'Tam Kan Sayımı',                      250.00),
-('Tahlil / Görüntüleme', 'Biyokimya Paneli',                    300.00),
-('Tahlil / Görüntüleme', 'İdrar Tahlili',                       150.00),
-('Tahlil / Görüntüleme', 'EKG',                                 200.00),
-('Tahlil / Görüntüleme', 'Röntgen',                             350.00),
-('Tahlil / Görüntüleme', 'Ultrason',                            500.00),
-('Tahlil / Görüntüleme', 'MR Görüntüleme',                      1500.00),
-('Oda (Günlük)',         'Standart Oda (Günlük)',               750.00),
-('Oda (Günlük)',         'VIP Oda (Günlük)',                    1800.00),
-('Oda (Günlük)',         'Yoğun Bakım (Günlük)',                3000.00),
-('İlaç (Kutu)',          'Parol 500mg / Standart Ağrı Kesici',  75.00),
-('İlaç (Kutu)',          'Augmentin 1g / Antibiyotik',          180.00),
-('İlaç (Kutu)',          'Beloc Zok / Kardiyoloji İlacı',       220.00);
-
 -- =============================================================================
 -- SEQUENCE (OTOMATİK ARTAN ID) SENKRONİZASYONU
--- Yeni kayıt eklerken "duplicate key" hatası almamak için sayaçları günceller
 -- =============================================================================
+SELECT setval(pg_get_serial_sequence('hizmet_tarifeleri','tarife_id'),     (SELECT MAX(tarife_id)     FROM hizmet_tarifeleri));
 SELECT setval(pg_get_serial_sequence('kisiler',          'kisi_id'),       (SELECT MAX(kisi_id)       FROM kisiler));
 SELECT setval(pg_get_serial_sequence('poliklinikler',    'poliklinik_id'), (SELECT MAX(poliklinik_id) FROM poliklinikler));
 SELECT setval(pg_get_serial_sequence('randevular',       'randevu_id'),    (SELECT MAX(randevu_id)    FROM randevular));
@@ -189,4 +189,3 @@ SELECT setval(pg_get_serial_sequence('odalar',           'oda_id'),        (SELE
 SELECT setval(pg_get_serial_sequence('yataklar',         'yatak_id'),      (SELECT MAX(yatak_id)      FROM yataklar));
 SELECT setval(pg_get_serial_sequence('yatis_kayitlari',  'yatis_id'),      (SELECT MAX(yatis_id)      FROM yatis_kayitlari));
 SELECT setval(pg_get_serial_sequence('faturalar',        'fatura_id'),     (SELECT MAX(fatura_id)     FROM faturalar));
-SELECT setval(pg_get_serial_sequence('hizmet_tarifeleri','tarife_id'),     (SELECT MAX(tarife_id)     FROM hizmet_tarifeleri));
