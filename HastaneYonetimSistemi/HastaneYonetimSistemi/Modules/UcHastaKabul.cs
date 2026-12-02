@@ -313,7 +313,7 @@ namespace HastaneYonetimSistemi.Modules
                 return;
             }
 
-            // 4. Telefon Kontrolü (Başında 0 olmadan 10 hane)
+            // 4. Telefon Kontrolü (Başında 0 olmadan 10 hane)/
             if (tel.Length != 10 || !tel.All(char.IsDigit) || tel.StartsWith("0"))
             {
                 MessageBox.Show("Telefon numarası başında 0 olmadan tam olarak 10 hane olmalıdır (Örn: 5321112233).", "Geçersiz Telefon", MessageBoxButtons.OK, MessageBoxIcon.Warning);
