@@ -4,6 +4,7 @@
 -- =============================================================================
 
 -- (İsteğe bağlı) Yeniden çalıştırıldığında hata almamak için tabloları ters sırayla temizler:
+DROP TABLE IF EXISTS hizmet_tarifeleri CASCADE;
 DROP TABLE IF EXISTS faturalar CASCADE;
 DROP TABLE IF EXISTS yatis_kayitlari CASCADE;
 DROP TABLE IF EXISTS yataklar CASCADE;
@@ -189,4 +190,12 @@ CREATE TABLE faturalar (
     toplam_tutar  NUMERIC(10, 2) NOT NULL DEFAULT 0,
     odeme_durumu  VARCHAR(30) NOT NULL DEFAULT 'Ödenmedi', -- Ödenmedi, Ödendi
     fatura_tarihi DATE NOT NULL DEFAULT CURRENT_DATE
+);
+
+-- 4.5 Hizmet & Fiyat Tarifesi (Vezne - Fiyat Tarifesi sekmesi)
+CREATE TABLE hizmet_tarifeleri (
+    tarife_id   SERIAL PRIMARY KEY,
+    kategori    VARCHAR(50) NOT NULL, -- Muayene, Tahlil / Görüntüleme, Oda (Günlük), İlaç (Kutu)
+    hizmet_adi  VARCHAR(100) NOT NULL UNIQUE,
+    birim_fiyat NUMERIC(10, 2) NOT NULL DEFAULT 0
 );
