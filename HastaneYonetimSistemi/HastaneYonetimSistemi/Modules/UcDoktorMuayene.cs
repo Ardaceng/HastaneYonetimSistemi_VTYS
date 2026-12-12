@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
@@ -228,7 +228,7 @@ namespace HastaneYonetimSistemi.Modules
             pnlM.Controls.Add(lblMuayeneTarihi);
             y += 40;
 
-            txtSikayet = MultiTxt(pnlM, "Şikayet *", ref y);
+            txtSikayet  = MultiTxt(pnlM, "Şikayet *", ref y);
             txtBulgular = MultiTxt(pnlM, "Bulgular", ref y);
             txtTeshis = MultiTxt(pnlM, "Teşhis Açıklaması *", ref y);
 
@@ -504,9 +504,9 @@ namespace HastaneYonetimSistemi.Modules
             cmbTahlilTuru.Text = row.Cells["Tahlil Türü"].Value?.ToString() ?? "";
             if (DateTime.TryParse(row.Cells["İstek Tarihi"].Value?.ToString(), out DateTime dt))
                 dtpTahlilIstek.Value = dt;
-            txtSonucDegeri.Text = row.Cells["Sonuç Değeri"].Value?.ToString() ?? "";
+            txtSonucDegeri.Text     = row.Cells["Sonuç Değeri"].Value?.ToString() ?? "";
             txtReferansAraligi.Text = row.Cells["Referans Aralığı"].Value?.ToString() ?? "";
-            cmbTahlilDurum.Text = row.Cells["Durum"].Value?.ToString() ?? "İstendi";
+            cmbTahlilDurum.Text     = row.Cells["Durum"].Value?.ToString() ?? "İstendi";
         }
 
         private void YukleReceteIlaclari(int muayeneId)
@@ -563,9 +563,9 @@ namespace HastaneYonetimSistemi.Modules
         // =========================================================================
         private void BtnKaydetMuayene_Click(object sender, EventArgs e)
         {
-            string sikayet = txtSikayet.Text.Trim();
+            string sikayet  = txtSikayet.Text.Trim();
             string bulgular = txtBulgular.Text.Trim();
-            string teshis = txtTeshis.Text.Trim();
+            string teshis   = txtTeshis.Text.Trim();
 
             if (string.IsNullOrWhiteSpace(sikayet) && !Uyar("Şikayet alanı boş bırakılamaz.", "Eksik Bilgi", txtSikayet)) return;
             if (string.IsNullOrWhiteSpace(teshis) && !Uyar("Teşhis açıklaması boş bırakılamaz.", "Eksik Bilgi", txtTeshis)) return;
