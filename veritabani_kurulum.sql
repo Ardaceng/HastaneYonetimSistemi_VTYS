@@ -1,9 +1,4 @@
--- =============================================================================
--- HASTANE YÖNETİM SİSTEMİ (VTYS) - POSTGRESQL VERİTABANI KURULUM SCRİPTİ
--- Toplam 4 Modül, 17 Tablo (iskurallar.docx ile birebir uyumlu)
--- =============================================================================
-
--- (İsteğe bağlı) Yeniden çalıştırıldığında hata almamak için tabloları ters sırayla temizler:
+-- Mevcut tabloları temizleme
 DROP TABLE IF EXISTS faturalar CASCADE;
 DROP TABLE IF EXISTS yatis_kayitlari CASCADE;
 DROP TABLE IF EXISTS yataklar CASCADE;
@@ -22,22 +17,15 @@ DROP TABLE IF EXISTS hizmet_tarifeleri CASCADE;
 DROP TABLE IF EXISTS hastalar CASCADE;
 DROP TABLE IF EXISTS kisiler CASCADE;
 
--- =============================================================================
--- 0. MERKEZİ FİYATLANDIRMA (REFERANS / TARİFE TABLOSU)
--- poliklinikler, ilaclar ve tahlil_sonuclari tabloları tarife_id (FK) ile buraya bağlanır.
--- =============================================================================
+-- Hizmet ve Fiyat Tarifesi
 CREATE TABLE hizmet_tarifeleri (
     tarife_id   SERIAL PRIMARY KEY,
-    kategori    VARCHAR(50) NOT NULL, -- Muayene, Tahlil / Görüntüleme, Oda (Günlük), İlaç (Kutu)
+    kategori    VARCHAR(50) NOT NULL,
     hizmet_adi  VARCHAR(100) NOT NULL UNIQUE,
     birim_fiyat NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (birim_fiyat >= 0)
 );
 
--- =============================================================================
--- 1. İNSAN KAYNAKLARI, ROL VE KALITIM MODÜLÜ (4 Tablo) + POLİKLİNİKLER
--- =============================================================================
-
--- 1.1 Üst Tablo: kisiler
+-- Kişiler (Üst Tablo)
 CREATE TABLE kisiler (
     kisi_id      SERIAL PRIMARY KEY,
     tc_kimlik    CHAR(11) NOT NULL UNIQUE,
@@ -48,14 +36,14 @@ CREATE TABLE kisiler (
     telefon      VARCHAR(15)
 );
 
--- 1.2 Alt Tablo (1:1 Kalıtım): hastalar
+-- Hastalar (kisiler kalıtımı)
 CREATE TABLE hastalar (
     hasta_id     INT PRIMARY KEY REFERENCES kisiler(kisi_id) ON DELETE CASCADE,
     kan_grubu    VARCHAR(10),
     sigorta_turu VARCHAR(30)
 );
 
--- 2.1 Poliklinikler (Muayene ücreti için hizmet_tarifeleri'ne FK ile bağlı)
+-- Poliklinikler
 CREATE TABLE poliklinikler (
     poliklinik_id  SERIAL PRIMARY KEY,
     poliklinik_adi VARCHAR(100) NOT NULL UNIQUE,
@@ -64,38 +52,34 @@ CREATE TABLE poliklinikler (
     tarife_id      INT REFERENCES hizmet_tarifeleri(tarife_id) ON DELETE SET NULL
 );
 
--- 1.3 Alt Tablo (1:1 Kalıtım): personeller
+-- Personeller (kisiler kalıtımı)
 CREATE TABLE personeller (
     personel_id      INT PRIMARY KEY REFERENCES kisiler(kisi_id) ON DELETE CASCADE,
     sicil_no         VARCHAR(20) NOT NULL UNIQUE,
     ise_giris_tarihi DATE DEFAULT CURRENT_DATE,
-    personel_tipi    VARCHAR(30) NOT NULL, -- Doktor, Hemşire, Sekreter, Teknisyen
+    personel_tipi    VARCHAR(30) NOT NULL,
     maas             NUMERIC(10, 2)
 );
 
--- 1.4 Alt Tablo (1:1 Kalıtım -> personeller): doktorlar
+-- Doktorlar (personeller kalıtımı)
 CREATE TABLE doktorlar (
     doktor_id     INT PRIMARY KEY REFERENCES personeller(personel_id) ON DELETE CASCADE,
     poliklinik_id INT REFERENCES poliklinikler(poliklinik_id) ON DELETE SET NULL,
-    unvan         VARCHAR(30), -- Prof., Doç., Uzm., Dr.
+    unvan         VARCHAR(30),
     diploma_no    VARCHAR(30) UNIQUE
 );
 
--- =============================================================================
--- 2. POLİKLİNİK, RANDEVU VE MUAYENE MODÜLÜ (Diğer 3 Tablo)
--- =============================================================================
-
--- 2.2 Randevular
+-- Randevular
 CREATE TABLE randevular (
     randevu_id     SERIAL PRIMARY KEY,
     hasta_id       INT NOT NULL REFERENCES hastalar(hasta_id) ON DELETE CASCADE,
     doktor_id      INT NOT NULL REFERENCES doktorlar(doktor_id) ON DELETE CASCADE,
     randevu_tarihi DATE NOT NULL,
     randevu_saati  TIME NOT NULL,
-    durum          VARCHAR(20) NOT NULL DEFAULT 'Bekliyor' -- Bekliyor, Tamamlandı, İptal
+    durum          VARCHAR(20) NOT NULL DEFAULT 'Bekliyor'
 );
 
--- 2.3 Muayeneler (Her randevuya en fazla 1 muayene -> randevu_id UNIQUE)
+-- Muayeneler
 CREATE TABLE muayeneler (
     muayene_id        SERIAL PRIMARY KEY,
     randevu_id        INT NOT NULL UNIQUE REFERENCES randevular(randevu_id) ON DELETE CASCADE,
@@ -105,7 +89,7 @@ CREATE TABLE muayeneler (
     muayene_tarihi    DATE NOT NULL DEFAULT CURRENT_DATE
 );
 
--- 2.4 Doktor Nöbetleri
+-- Doktor Nöbetleri
 CREATE TABLE doktor_nobetleri (
     nobet_id        SERIAL PRIMARY KEY,
     personel_id     INT NOT NULL REFERENCES personeller(personel_id) ON DELETE CASCADE,
@@ -114,11 +98,7 @@ CREATE TABLE doktor_nobetleri (
     bitis_saati     TIME NOT NULL
 );
 
--- =============================================================================
--- 3. ECZANE, İLAÇ VE LABORATUVAR MODÜLÜ (4 Tablo)
--- =============================================================================
-
--- 3.1 Reçeteler
+-- Reçeteler
 CREATE TABLE receteler (
     recete_id         SERIAL PRIMARY KEY,
     muayene_id        INT NOT NULL UNIQUE REFERENCES muayeneler(muayene_id) ON DELETE CASCADE,
@@ -127,7 +107,7 @@ CREATE TABLE receteler (
     gecerlilik_suresi INT NOT NULL DEFAULT 7
 );
 
--- 3.2 İlaçlar (İlaç kutu fiyatı için hizmet_tarifeleri'ne FK ile bağlı)
+-- İlaçlar
 CREATE TABLE ilaclar (
     ilac_id        SERIAL PRIMARY KEY,
     ilac_adi       VARCHAR(100) NOT NULL,
@@ -137,7 +117,7 @@ CREATE TABLE ilaclar (
     tarife_id      INT REFERENCES hizmet_tarifeleri(tarife_id) ON DELETE SET NULL
 );
 
--- 3.3 Reçete İlaçları (Çoka-Çok N:M Ara Tablo)
+-- Reçete İlaçları (N:M Ara Tablo)
 CREATE TABLE recete_ilaclari (
     id              SERIAL PRIMARY KEY,
     recete_id       INT NOT NULL REFERENCES receteler(recete_id) ON DELETE CASCADE,
@@ -148,33 +128,29 @@ CREATE TABLE recete_ilaclari (
     UNIQUE (recete_id, ilac_id)
 );
 
--- 3.4 Tahlil Sonuçları (Tahlil ücreti için hizmet_tarifeleri'ne FK ile bağlı)
+-- Tahlil Sonuçları
 CREATE TABLE tahlil_sonuclari (
     tahlil_id        SERIAL PRIMARY KEY,
     muayene_id       INT NOT NULL REFERENCES muayeneler(muayene_id) ON DELETE CASCADE,
-    tahlil_turu      VARCHAR(50) NOT NULL, -- Tam Kan, Biyokimya, EKG, MR, Röntgen vb.
+    tahlil_turu      VARCHAR(50) NOT NULL,
     istek_tarihi     DATE NOT NULL DEFAULT CURRENT_DATE,
     sonuc_degeri     VARCHAR(100),
     referans_araligi VARCHAR(100),
-    durum            VARCHAR(30) NOT NULL DEFAULT 'İstendi', -- İstendi, Sonuçlandı
+    durum            VARCHAR(30) NOT NULL DEFAULT 'İstendi',
     tarife_id        INT REFERENCES hizmet_tarifeleri(tarife_id) ON DELETE SET NULL
 );
 
--- =============================================================================
--- 4. YATAN HASTA, ODA VE FATURALANDIRMA MODÜLÜ (4 Tablo)
--- =============================================================================
-
--- 4.1 Odalar (Günlük oda ücreti hem gunluk_ucret hem de hizmet_tarifeleri FK ile bağlı)
+-- Odalar
 CREATE TABLE odalar (
     oda_id       SERIAL PRIMARY KEY,
     oda_numarasi VARCHAR(10) NOT NULL UNIQUE,
     kat          VARCHAR(20),
-    oda_tipi     VARCHAR(30) NOT NULL, -- Standart, Yoğun Bakım, VIP
+    oda_tipi     VARCHAR(30) NOT NULL,
     gunluk_ucret NUMERIC(10, 2) NOT NULL DEFAULT 0,
     tarife_id    INT REFERENCES hizmet_tarifeleri(tarife_id) ON DELETE SET NULL
 );
 
--- 4.2 Yataklar
+-- Yataklar
 CREATE TABLE yataklar (
     yatak_id       SERIAL PRIMARY KEY,
     oda_id         INT NOT NULL REFERENCES odalar(oda_id) ON DELETE CASCADE,
@@ -183,7 +159,7 @@ CREATE TABLE yataklar (
     UNIQUE (oda_id, yatak_numarasi)
 );
 
--- 4.3 Yatış Kayıtları
+-- Yatış Kayıtları
 CREATE TABLE yatis_kayitlari (
     yatis_id          SERIAL PRIMARY KEY,
     hasta_id          INT NOT NULL REFERENCES hastalar(hasta_id) ON DELETE CASCADE,
@@ -193,13 +169,13 @@ CREATE TABLE yatis_kayitlari (
     cikis_tarihi      DATE
 );
 
--- 4.4 Faturalar (muayene_id ve yatis_id Nullable)
+-- Faturalar
 CREATE TABLE faturalar (
     fatura_id     SERIAL PRIMARY KEY,
     hasta_id      INT NOT NULL REFERENCES hastalar(hasta_id) ON DELETE CASCADE,
     muayene_id    INT REFERENCES muayeneler(muayene_id) ON DELETE SET NULL,
     yatis_id      INT REFERENCES yatis_kayitlari(yatis_id) ON DELETE SET NULL,
     toplam_tutar  NUMERIC(10, 2) NOT NULL DEFAULT 0,
-    odeme_durumu  VARCHAR(30) NOT NULL DEFAULT 'Ödenmedi', -- Ödenmedi, Ödendi
+    odeme_durumu  VARCHAR(30) NOT NULL DEFAULT 'Ödenmedi',
     fatura_tarihi DATE NOT NULL DEFAULT CURRENT_DATE
 );

@@ -74,11 +74,11 @@ namespace HastaneYonetimSistemi.Modules
             // ARAMA ÇUBUĞU
             var pnlSearch = new Panel { Dock = DockStyle.Top, Height = 50 };
             var lblAra = new Label { Text = "TC Kimlik No Ara:", Font = new Font("Segoe UI", 10), AutoSize = true, Location = new Point(0, 14) };
-            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(125, 11), MaxLength = 11 };
+            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(165, 11), MaxLength = 11 };
             txtAra.KeyPress += SadeceRakam_KeyPress;
 
             var btnSorgula = CreateActionButton("Sorgula", ThemeColors.DarkButton, 100, 30);
-            btnSorgula.Location = new Point(355, 10);
+            btnSorgula.Location = new Point(395, 10);
             btnSorgula.Click += BtnSorgula_Click;
 
             pnlSearch.Controls.AddRange(new Control[] { lblAra, txtAra, btnSorgula });
@@ -248,11 +248,6 @@ namespace HastaneYonetimSistemi.Modules
         private void BtnSorgula_Click(object sender, EventArgs e)
         {
             string filtre = txtAra.Text.Trim().Replace("'", "''");
-
-            // TODO [SQL - SELECT WHERE]: TC Kimlik numarasına göre hasta aramak için:
-            // SELECT ... FROM hastalar h JOIN kisiler k ON h.hasta_id = k.kisi_id
-            // WHERE k.tc_kimlik LIKE @filtre;
-
             dtHastalar.DefaultView.RowFilter = string.IsNullOrEmpty(filtre) ? "" : $"[TC Kimlik] LIKE '%{filtre}%' OR [Ad] LIKE '%{filtre}%' OR [Soyad] LIKE '%{filtre}%'";
         }
 

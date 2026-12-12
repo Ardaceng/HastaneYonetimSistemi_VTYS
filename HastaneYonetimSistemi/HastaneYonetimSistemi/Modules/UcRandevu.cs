@@ -16,6 +16,7 @@ namespace HastaneYonetimSistemi.Modules
         private ComboBox cmbPoliklinik, cmbDoktor, cmbSaat, cmbDurum;
         private DateTimePicker dtpTarih;
         private int seciliId = -1;
+        private static readonly string[] TumSaatler = { "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00" };
 
         public UcRandevu()
         {
@@ -48,16 +49,82 @@ namespace HastaneYonetimSistemi.Modules
             cmbPoliklinik.Items.Clear();
             cmbPoliklinik.Items.AddRange(Tanimlar.AktifPoliklinikleriGetir());
             int pIdx = cmbPoliklinik.FindStringExact(eskiPol);
-            if (pIdx >= 0) cmbPoliklinik.SelectedIndex = pIdx;
+            if (pIdx >= 0)
+            {
+                cmbPoliklinik.SelectedIndex = pIdx;
+                int dIdx = cmbDoktor.FindStringExact(eskiDok);
+                if (dIdx >= 0) cmbDoktor.SelectedIndex = dIdx;
+            }
+            else
+            {
+                cmbDoktor.Items.Clear();
+            }
+        }
 
+        // PostgreSQL Fonksiyonu #1: fn_poliklinik_doktorlari_getir(@pol)
+        // Seçilen polikliniğe ait doktorları veritabanı fonksiyonundan çekip cmbDoktor'u doldurur.
+        private void PoliklinikDoktorlariniYukle(string poliklinikAdi)
+        {
             cmbDoktor.Items.Clear();
-            cmbDoktor.Items.AddRange(Tanimlar.DoktorlariGetir());
-            int dIdx = cmbDoktor.FindStringExact(eskiDok);
-            if (dIdx >= 0) cmbDoktor.SelectedIndex = dIdx;
+            cmbSaat.Items.Clear();
+            if (string.IsNullOrWhiteSpace(poliklinikAdi)) return;
+
+            var dtDok = DbHelper.SorguCalistir(
+                "SELECT doktor_adi FROM fn_poliklinik_doktorlari_getir(@pol);",
+                new NpgsqlParameter("@pol", poliklinikAdi));
+
+            foreach (DataRow r in dtDok.Rows)
+                cmbDoktor.Items.Add(r["doktor_adi"].ToString()!);
+
+            if (cmbDoktor.Items.Count > 0)
+                cmbDoktor.SelectedIndex = 0;
+        }
+
+        // PostgreSQL Fonksiyonu #2: fn_doktor_bos_saatleri_getir(@dId, @tarih, @haricId)
+        // Seçilen doktorun seçili tarihte yalnızca BOŞ olduğu randevu saatlerini listeler.
+        private void BosSaatleriYukle()
+        {
+            string eskiSaat = cmbSaat.Text;
+            cmbSaat.Items.Clear();
+            if (cmbDoktor.SelectedIndex < 0) return;
+
+            object? dObj = DbHelper.TekDegerAl(
+                "SELECT d.doktor_id FROM doktorlar d JOIN kisiler k ON d.doktor_id = k.kisi_id WHERE (d.unvan || ' ' || k.ad || ' ' || k.soyad) = @ad;",
+                new NpgsqlParameter("@ad", cmbDoktor.Text));
+            if (dObj == null || dObj == DBNull.Value) return;
+            int doktorId = Convert.ToInt32(dObj);
+
+            try
+            {
+                var dtSaat = DbHelper.SorguCalistir(
+                    "SELECT saat FROM fn_doktor_bos_saatleri_getir(@dId, @tarih::date, @haricId);",
+                    new NpgsqlParameter("@dId", doktorId),
+                    new NpgsqlParameter("@tarih", dtpTarih.Value.Date),
+                    new NpgsqlParameter("@haricId", seciliId));
+                foreach (DataRow r in dtSaat.Rows)
+                    cmbSaat.Items.Add(r["saat"].ToString()!);
+            }
+            catch
+            {
+                // Fonksiyon henüz çalıştırılmadıysa doğrudan dolu saatleri çıkararak listele
+                var dtDolu = DbHelper.SorguCalistir(
+                    @"SELECT TO_CHAR(randevu_saati, 'HH24:MI') AS saat FROM randevular
+                      WHERE doktor_id = @dId AND randevu_tarihi = @tarih::date
+                        AND durum <> 'İptal' AND randevu_id <> @haricId;",
+                    new NpgsqlParameter("@dId", doktorId),
+                    new NpgsqlParameter("@tarih", dtpTarih.Value.Date),
+                    new NpgsqlParameter("@haricId", seciliId));
+                var doluSet = dtDolu.Rows.Cast<DataRow>().Select(r => r["saat"].ToString()!).ToHashSet();
+                foreach (var s in TumSaatler)
+                    if (!doluSet.Contains(s)) cmbSaat.Items.Add(s);
+            }
+
+            int idx = cmbSaat.FindStringExact(eskiSaat);
+            if (idx >= 0) cmbSaat.SelectedIndex = idx;
         }
 
         // =========================================================================
-        // 1. GEÇİCİ VERİLER (İLERİDE SQL SELECT SORGULARI BURAYA YAZILACAK)
+        // 1. VERİTABANINDAN RANDEVU VERİLERİNİ YÜKLEME
         // =========================================================================
        private void RandevulariYukle()
         {
@@ -104,11 +171,11 @@ namespace HastaneYonetimSistemi.Modules
             // --- ARAMA ÇUBUĞU ---
             var pnlSearch = new Panel { Dock = DockStyle.Top, Height = 50 };
             var lblAra = new Label { Text = "Hasta TC Ara:", Font = new Font("Segoe UI", 10), AutoSize = true, Location = new Point(0, 14) };
-            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(115, 11), MaxLength = 11 };
+            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(135, 11), MaxLength = 11 };
             txtAra.KeyPress += SadeceRakam_KeyPress;
 
             var btnSorgula = CreateActionButton("Sorgula", ThemeColors.DarkButton, 100, 30);
-            btnSorgula.Location = new Point(345, 10);
+            btnSorgula.Location = new Point(365, 10);
             btnSorgula.Click += BtnSorgula_Click;
 
             pnlSearch.Controls.AddRange(new Control[] { lblAra, txtAra, btnSorgula });
@@ -132,24 +199,12 @@ namespace HastaneYonetimSistemi.Modules
             txtHastaAdSoyad = AddFormField(pnlForm, "Hasta Ad Soyad", ref y);
             txtHastaAdSoyad.KeyPress += SadeceHarf_KeyPress;
 
-            // Poliklinik ve Doktor listeleri ComboBoxlariYukle() ile doğrudan PostgreSQL'den canlı çekilir
+            // Poliklinik seçildiğinde sadece o polikliniğin doktorları, doktor/tarih seçilince sadece boş saatleri listelenir
             cmbPoliklinik = AddComboField(pnlForm, "Poliklinik", Array.Empty<string>(), ref y);
+            cmbPoliklinik.SelectedIndexChanged += (s, e) => PoliklinikDoktorlariniYukle(cmbPoliklinik.Text);
+
             cmbDoktor = AddComboField(pnlForm, "Doktor", Array.Empty<string>(), ref y);
-            cmbDoktor.SelectedIndexChanged += (s, e) =>
-            {
-                if (cmbDoktor.SelectedIndex < 0) return;
-                object? polObj = DbHelper.TekDegerAl(
-                    @"SELECT p.poliklinik_adi FROM doktorlar d
-                      JOIN kisiler k ON d.doktor_id = k.kisi_id
-                      LEFT JOIN poliklinikler p ON d.poliklinik_id = p.poliklinik_id
-                      WHERE (d.unvan || ' ' || k.ad || ' ' || k.soyad) = @ad;",
-                    new NpgsqlParameter("@ad", cmbDoktor.Text));
-                if (polObj != null && polObj != DBNull.Value)
-                {
-                    int pIdx = cmbPoliklinik.FindStringExact(polObj.ToString());
-                    if (pIdx >= 0) cmbPoliklinik.SelectedIndex = pIdx;
-                }
-            };
+            cmbDoktor.SelectedIndexChanged += (s, e) => BosSaatleriYukle();
 
             // Randevu Tarihi Seçici
             var lblTarih = new Label { Text = "Randevu Tarihi", Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(20, y) };
@@ -160,15 +215,15 @@ namespace HastaneYonetimSistemi.Modules
                 Location = new Point(20, y + 22),
                 Format = DateTimePickerFormat.Short
             };
+            dtpTarih.ValueChanged += (s, e) => BosSaatleriYukle();
             pnlForm.Controls.AddRange(new Control[] { lblTarih, dtpTarih });
             y += 56;
 
-            // Randevu Saatleri
-            string[] saatler = { "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00" };
-            cmbSaat = AddComboField(pnlForm, "Randevu Saati", saatler, ref y);
+            // Randevu Saatleri (Doktor ve tarih seçimine göre sadece boş saatler dolar)
+            cmbSaat = AddComboField(pnlForm, "Randevu Saati", Array.Empty<string>(), ref y);
 
-            // Randevu Durumu (iskurallar.docx: Bekliyor, Tamamlandı, İptal)
-            string[] durumlar = { "Bekliyor", "Tamamlandı", "İptal" };
+            // Randevu Durumu: 'Tamamlandı' sadece muayene kaydedilince otomatik olur; burada yalnızca Bekliyor / İptal seçilir
+            string[] durumlar = { "Bekliyor", "İptal" };
             cmbDurum = AddComboField(pnlForm, "Randevu Durumu", durumlar, ref y);
             cmbDurum.SelectedIndex = 0; // Varsayılan: Bekliyor
 
@@ -275,24 +330,23 @@ namespace HastaneYonetimSistemi.Modules
             txtHastaTc.Text = row.Cells["Hasta TC"].Value.ToString();
             txtHastaAdSoyad.Text = row.Cells["Hasta Ad Soyad"].Value.ToString();
             cmbPoliklinik.Text = row.Cells["Poliklinik"].Value.ToString();
+            PoliklinikDoktorlariniYukle(cmbPoliklinik.Text);
             cmbDoktor.Text = row.Cells["Doktor"].Value.ToString();
 
             if (DateTime.TryParse(row.Cells["Tarih"].Value.ToString(), out DateTime parsedDate))
                 dtpTarih.Value = parsedDate;
 
+            BosSaatleriYukle();
             cmbSaat.Text = row.Cells["Saat"].Value.ToString();
-            cmbDurum.Text = row.Cells["Durum"].Value.ToString();
+            string durumVal = row.Cells["Durum"].Value?.ToString() ?? "Bekliyor";
+            int dIdx = cmbDurum.FindStringExact(durumVal);
+            cmbDurum.SelectedIndex = dIdx >= 0 ? dIdx : -1;
         }
 
-        // TC Kimlik numarasına göre randevu arama
+        // TC Kimlik numarasına veya hasta adına göre randevu arama
         private void BtnSorgula_Click(object sender, EventArgs e)
         {
             string filtre = txtAra.Text.Trim().Replace("'", "''");
-
-            // TODO [SQL - SELECT WHERE]: Veritabanında TC ile randevu aramak için:
-            // SELECT ... FROM randevular r JOIN kisiler k ON r.hasta_id = k.kisi_id
-            // WHERE k.tc_kimlik LIKE @filtre;
-
             dtRandevular.DefaultView.RowFilter = string.IsNullOrEmpty(filtre) ? "" : $"[Hasta TC] LIKE '%{filtre}%' OR [Hasta Ad Soyad] LIKE '%{filtre}%'";
         }
 

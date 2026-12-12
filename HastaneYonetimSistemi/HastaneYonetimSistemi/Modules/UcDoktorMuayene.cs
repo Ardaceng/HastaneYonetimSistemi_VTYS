@@ -34,6 +34,7 @@ namespace HastaneYonetimSistemi.Modules
         // Tahlil formu
         private ComboBox cmbTahlilTuru, cmbTahlilDurum;
         private DateTimePicker dtpTahlilIstek;
+        private Label lblSonucDegeri, lblReferansAraligi;
         private TextBox txtSonucDegeri, txtReferansAraligi;
 
         public UcDoktorMuayene()
@@ -137,12 +138,12 @@ namespace HastaneYonetimSistemi.Modules
                 AutoSize = true,
                 Location = new Point(0, 14)
             };
-            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(170, 11) };
+            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(210, 11) };
             var btnSorgula = Btn("Sorgula", ThemeColors.DarkButton, 100, 30);
-            btnSorgula.Location = new Point(400, 10);
+            btnSorgula.Location = new Point(440, 10);
             btnSorgula.Click += BtnSorgula_Click;
             var btnTumu = Btn("Tümü", ThemeColors.MenuHoverBg, 70, 30);
-            btnTumu.Location = new Point(510, 10);
+            btnTumu.Location = new Point(550, 10);
             btnTumu.Click += (s, e) => { txtAra.Clear(); dtMuayeneler.DefaultView.RowFilter = ""; };
             pnlSearch.Controls.AddRange(new Control[] { lblAra, txtAra, btnSorgula, btnTumu });
 
@@ -270,7 +271,7 @@ namespace HastaneYonetimSistemi.Modules
             pnlR.Controls.Add(cmbIlac);
             yr += 44;
 
-            txtDoz = FieldTxt(pnlR, "Doz *", ref yr);
+            txtDoz = FieldTxt(pnlR, "Doz (mg) *", ref yr, rakamOnly: true);
             txtKutuAdedi = FieldTxt(pnlR, "Kutu Adedi *", ref yr, rakamOnly: true);
             txtKullanimSuresi = FieldTxt(pnlR, "Kullanım Süresi (gün) *", ref yr, rakamOnly: true);
 
@@ -295,7 +296,11 @@ namespace HastaneYonetimSistemi.Modules
                 Location = new Point(10, yt),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
-            cmbTahlilTuru.Items.AddRange(new string[] { "Tam Kan", "Biyokimya", "İdrar Tahlili", "EKG", "Röntgen", "Ultrason", "MR" });
+            cmbTahlilTuru.Items.AddRange(new string[] {
+                "Tam Kan", "Biyokimya", "İdrar Tahlili", "Hormon Paneli",
+                "EKG", "Röntgen", "Ultrason", "Ekokardiyografi (EKO)", "BT (Tomografi)", "MR"
+            });
+            cmbTahlilTuru.SelectedIndexChanged += (s, e) => TahlilTuruneGoreFormuAyarla();
             pnlT.Controls.Add(cmbTahlilTuru);
             yt += 44;
 
@@ -311,21 +316,21 @@ namespace HastaneYonetimSistemi.Modules
             pnlT.Controls.Add(dtpTahlilIstek);
             yt += 44;
 
-            txtSonucDegeri = FieldTxt(pnlT, "Sonuç Değeri", ref yt);
-            txtReferansAraligi = FieldTxt(pnlT, "Referans Aralığı", ref yt);
+            lblSonucDegeri = new Label { Text = "Sonuç Değeri", Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(10, yt) };
+            txtSonucDegeri = new TextBox { Font = new Font("Segoe UI", 10f), Width = 280, Location = new Point(10, yt + 20) };
+            pnlT.Controls.AddRange(new Control[] { lblSonucDegeri, txtSonucDegeri });
+            yt += 52;
 
-            Lbl(pnlT, "Durum", ref yt, labelOnly: true);
-            cmbTahlilDurum = new ComboBox
-            {
-                Font = new Font("Segoe UI", 10f),
-                Width = 280,
-                Location = new Point(10, yt),
-                DropDownStyle = ComboBoxStyle.DropDownList
-            };
+            lblReferansAraligi = new Label { Text = "Referans Aralığı", Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(10, yt) };
+            txtReferansAraligi = new TextBox { Font = new Font("Segoe UI", 10f), Width = 280, Location = new Point(10, yt + 20) };
+            pnlT.Controls.AddRange(new Control[] { lblReferansAraligi, txtReferansAraligi });
+            yt += 52;
+
+            // Durum otomatik belirlenir: Sonuç boş/'-' ise 'İstendi', sonuç girildiyse otomatik 'Sonuçlandı'
+            cmbTahlilDurum = new ComboBox { Visible = false };
             cmbTahlilDurum.Items.AddRange(new string[] { "İstendi", "Sonuçlandı" });
             cmbTahlilDurum.SelectedIndex = 0;
             pnlT.Controls.Add(cmbTahlilDurum);
-            yt += 44;
 
             var bTahlilEkle = Btn("Ekle / Güncelle", ThemeColors.SaveGreen, 130, 36);
             var bTahlilYeni = Btn("Temizle", ThemeColors.MenuHoverBg, 70, 36);
@@ -680,8 +685,9 @@ namespace HastaneYonetimSistemi.Modules
             if (seciliMuayeneId == -1) { Uyar("Önce bir muayene seçiniz veya kaydediniz.", "Muayene Yok"); return; }
             if (cmbIlac.SelectedIndex == -1) { Uyar("Lütfen eklenecek ilacı seçiniz.", "İlaç Seçilmedi"); return; }
 
-            string doz = txtDoz.Text.Trim();
-            if (string.IsNullOrWhiteSpace(doz) && !Uyar("Doz bilgisi boş olamaz.", "Eksik Bilgi", txtDoz)) return;
+            if (!int.TryParse(txtDoz.Text.Trim(), out int dozMg) || dozMg <= 0)
+            { Uyar("Doz (mg) pozitif bir tam sayı olmalıdır (harf girilemez).", "Geçersiz Doz", txtDoz); return; }
+            string doz = $"{dozMg} mg";
             if (!int.TryParse(txtKutuAdedi.Text.Trim(), out int kutu) || kutu <= 0)
             { Uyar("Kutu adedi pozitif bir tam sayı olmalıdır.", "Geçersiz Değer", txtKutuAdedi); return; }
             if (!int.TryParse(txtKullanimSuresi.Text.Trim(), out int sure) || sure <= 0)
@@ -763,8 +769,24 @@ namespace HastaneYonetimSistemi.Modules
             string tur = cmbTahlilTuru.Text;
             DateTime istekTarihi = dtpTahlilIstek.Value.Date;
             string sonuc = txtSonucDegeri.Text.Trim();
-            string referans = txtReferansAraligi.Text.Trim();
-            string durum = cmbTahlilDurum.Text;
+            bool goruntuleme = GoruntulemeTahliliMi(tur);
+            string? referans = goruntuleme ? null : txtReferansAraligi.Text.Trim();
+
+            // Durum otomatik belirlenir: Sonuç boş veya '-' ise 'İstendi', gerçek sonuç girildiyse 'Sonuçlandı'
+            bool sonucVar = !string.IsNullOrWhiteSpace(sonuc) && sonuc != "-";
+            string durum = sonucVar ? "Sonuçlandı" : "İstendi";
+
+            // Aynı muayenede aynı tahlil türü zaten varsa (tablodan seçilmemiş olsa bile) yenisini ekleme, mevcut kaydı güncelle!
+            int hedefTahlilId = seciliTahlilId;
+            if (hedefTahlilId == -1)
+            {
+                object? mevcutObj = DbHelper.TekDegerAl(
+                    "SELECT tahlil_id FROM tahlil_sonuclari WHERE muayene_id = @mId AND tahlil_turu = @tur ORDER BY tahlil_id DESC LIMIT 1;",
+                    new NpgsqlParameter("@mId", seciliMuayeneId),
+                    new NpgsqlParameter("@tur", tur));
+                if (mevcutObj != null && mevcutObj != DBNull.Value)
+                    hedefTahlilId = Convert.ToInt32(mevcutObj);
+            }
 
             // Seçilen tahlil türüne göre hizmet_tarifeleri'nden tarife_id eşleştir
             object? tarifeObj = DbHelper.TekDegerAl(
@@ -773,8 +795,9 @@ namespace HastaneYonetimSistemi.Modules
                   LIMIT 1;",
                 new NpgsqlParameter("@ad", tur + "%"));
             object tarifeVal = tarifeObj ?? DBNull.Value;
+            object refVal = string.IsNullOrEmpty(referans) ? DBNull.Value : referans;
 
-            if (seciliTahlilId != -1)
+            if (hedefTahlilId != -1)
             {
                 DbHelper.KomutCalistir(
                     @"UPDATE tahlil_sonuclari
@@ -783,11 +806,11 @@ namespace HastaneYonetimSistemi.Modules
                       WHERE tahlil_id=@id;",
                     new NpgsqlParameter("@tur", tur),
                     new NpgsqlParameter("@tarih", istekTarihi),
-                    new NpgsqlParameter("@sonuc", string.IsNullOrEmpty(sonuc) ? (object)DBNull.Value : sonuc),
-                    new NpgsqlParameter("@ref", referans),
+                    new NpgsqlParameter("@sonuc", sonucVar ? sonuc : (object)DBNull.Value),
+                    new NpgsqlParameter("@ref", refVal),
                     new NpgsqlParameter("@durum", durum),
                     new NpgsqlParameter("@tId", tarifeVal),
-                    new NpgsqlParameter("@id", seciliTahlilId));
+                    new NpgsqlParameter("@id", hedefTahlilId));
             }
             else
             {
@@ -797,8 +820,8 @@ namespace HastaneYonetimSistemi.Modules
                     new NpgsqlParameter("@mId", seciliMuayeneId),
                     new NpgsqlParameter("@tur", tur),
                     new NpgsqlParameter("@tarih", istekTarihi),
-                    new NpgsqlParameter("@sonuc", string.IsNullOrEmpty(sonuc) ? (object)DBNull.Value : sonuc),
-                    new NpgsqlParameter("@ref", referans),
+                    new NpgsqlParameter("@sonuc", sonucVar ? sonuc : (object)DBNull.Value),
+                    new NpgsqlParameter("@ref", refVal),
                     new NpgsqlParameter("@durum", durum),
                     new NpgsqlParameter("@tId", tarifeVal));
             }
@@ -837,12 +860,51 @@ namespace HastaneYonetimSistemi.Modules
             dgvMuayeneler.ClearSelection();
         }
 
+        private static bool GoruntulemeTahliliMi(string tur)
+        {
+            return tur == "EKG" || tur == "Röntgen" || tur == "Ultrason"
+                || tur == "Ekokardiyografi (EKO)" || tur == "BT (Tomografi)" || tur == "MR";
+        }
+
+        // Laboratuvar tahlillerinde Referans Aralığı aktif & önerili; Görüntüleme/EKG'de devre dışı bırakılır.
+        private void TahlilTuruneGoreFormuAyarla()
+        {
+            string tur = cmbTahlilTuru.Text;
+            if (GoruntulemeTahliliMi(tur))
+            {
+                lblSonucDegeri.Text = "Rapor / Görüntüleme Bulgusu";
+                lblReferansAraligi.Text = "Referans Aralığı";
+                txtReferansAraligi.Clear();
+                txtReferansAraligi.Enabled = false;
+            }
+            else
+            {
+                lblSonucDegeri.Text = "Sonuç Değeri";
+                lblReferansAraligi.Text = "Referans Aralığı";
+                txtReferansAraligi.Enabled = true;
+                if (string.IsNullOrWhiteSpace(txtReferansAraligi.Text))
+                {
+                    txtReferansAraligi.Text = tur switch
+                    {
+                        "Tam Kan" => "WBC: 4.5-11.0 / HGB: 12-16 g/dL",
+                        "Biyokimya" => "Glukoz: 70-100 mg/dL",
+                        "İdrar Tahlili" => "pH: 4.5-8.0, Protein: Negatif",
+                        "Hormon Paneli" => "TSH: 0.4-4.0 mIU/L",
+                        _ => ""
+                    };
+                }
+            }
+        }
+
         private void TahlilFormunuTemizle()
         {
             seciliTahlilId = -1;
             cmbTahlilTuru.SelectedIndex = -1;
             dtpTahlilIstek.Value = DateTime.Today;
             txtSonucDegeri.Clear(); txtReferansAraligi.Clear();
+            lblSonucDegeri.Text = "Sonuç Değeri";
+            lblReferansAraligi.Text = "Referans Aralığı";
+            txtReferansAraligi.Enabled = true;
             cmbTahlilDurum.SelectedIndex = 0;
             dgvTahlil?.ClearSelection();
         }

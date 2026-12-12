@@ -65,7 +65,8 @@ namespace HastaneYonetimSistemi.Modules
                          o.oda_tipi AS ""Oda Tipi"",
                          (d.unvan || ' ' || dk.ad || ' ' || dk.soyad) AS ""Sorumlu Doktor"",
                          TO_CHAR(yk.giris_tarihi, 'YYYY-MM-DD') AS ""Giriş Tarihi"",
-                         COALESCE(TO_CHAR(yk.cikis_tarihi, 'YYYY-MM-DD'), '') AS ""Çıkış Tarihi""
+                         COALESCE(TO_CHAR(yk.cikis_tarihi, 'YYYY-MM-DD'), '') AS ""Çıkış Tarihi"",
+                         fn_yatis_ucret_hesapla(yk.yatis_id) AS ""Yatış Ücreti (₺)""
                   FROM yatis_kayitlari yk
                   JOIN hastalar h  ON yk.hasta_id = h.hasta_id
                   JOIN kisiler k   ON h.hasta_id = k.kisi_id
@@ -114,9 +115,9 @@ namespace HastaneYonetimSistemi.Modules
 
             var pnlSearch = new Panel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(0, 4, 0, 4) };
             var lblAra = new Label { Text = "Hasta TC / Oda Ara:", Font = new Font("Segoe UI", 10), AutoSize = true, Location = new Point(0, 12) };
-            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 210, Location = new Point(150, 9), MaxLength = 20 };
+            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 210, Location = new Point(185, 9), MaxLength = 20 };
             var btnSorgula = CreateActionButton("Sorgula", ThemeColors.DarkButton, 96, 30);
-            btnSorgula.Location = new Point(370, 8);
+            btnSorgula.Location = new Point(405, 8);
             btnSorgula.Click += BtnSorgula_Click;
             pnlSearch.Controls.AddRange(new Control[] { lblAra, txtAra, btnSorgula });
 

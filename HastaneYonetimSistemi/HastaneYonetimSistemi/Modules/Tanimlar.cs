@@ -2,6 +2,7 @@ using System;
 using System.Data;
 using System.Globalization;
 using System.Linq;
+using System.Windows.Forms;
 using HastaneYonetimSistemi.Helpers;
 using Npgsql;
 
@@ -160,6 +161,11 @@ namespace HastaneYonetimSistemi.Modules
                     new NpgsqlParameter("@kat", d[1]),
                     new NpgsqlParameter("@aktif", d[2] == "Evet"),
                     new NpgsqlParameter("@tId", tarifeId));
+
+                MessageBox.Show(
+                    $"'{d[0].Trim()}' polikliniği ve muayene tarifesi (₺{ucret:N2}) oluşturuldu!\n\n" +
+                    "Bu polikliniğe randevu alınabilmesi için şimdi 'Doktorlar' sekmesinden en az bir doktor atamanız gerekmektedir.",
+                    "Doktor Ataması Gerekli", MessageBoxButtons.OK, MessageBoxIcon.Information);
             },
             dbGuncelle: (id, d) =>
             {
