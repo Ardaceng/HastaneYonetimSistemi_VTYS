@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using HastaneYonetimSistemi.Helpers;
+using Npgsql;
 
 namespace HastaneYonetimSistemi.Modules
 {
@@ -19,9 +20,8 @@ namespace HastaneYonetimSistemi.Modules
         public UcHastaKabul()
         {
             this.BackColor = ThemeColors.ContentBg;
-            InitDummyData();
             BuildUI();
-            dgvHastalar.DataSource = dtHastalar;
+            HastalariYukle();
 
             // Sütunlar sıkışmasın: ID gizli, genişlikler içeriğe göre, son sütun kalan boşluğu doldurur
             dgvHastalar.Columns["ID"].Visible = false;
@@ -35,35 +35,17 @@ namespace HastaneYonetimSistemi.Modules
         // =========================================================================
         // 1. GEÇİCİ VERİLER (İLERİDE SQL SELECT SORGUSU BURAYA YAZILACAK)
         // =========================================================================
-        private void InitDummyData()
+        private void HastalariYukle()
         {
-            // TODO [SQL - SELECT]: Kalıtım (kisiler + hastalar) birleştirilerek hasta listesini çekmek için:
-            // SELECT k.kisi_id, k.tc_kimlik, k.ad, k.soyad, k.dogum_tarihi, k.cinsiyet,
-            //        h.kan_grubu, h.sigorta_turu, k.telefon
-            // FROM hastalar h
-            // JOIN kisiler k ON h.hasta_id = k.kisi_id
-            // ORDER BY k.kisi_id;
+            string sql = @"SELECT k.kisi_id AS ""ID"", k.tc_kimlik AS  ""TC Kimlik"", k.ad AS ""Ad"",
+                 k.soyad AS ""Soyad"", k.dogum_tarihi AS ""Doğum Tarihi"", k.cinsiyet AS ""Cinsiyet"", h.kan_grubu AS ""Kan Grubu"",
+                h.sigorta_turu AS ""Sigorta"", k.telefon AS ""Cep Telefonu""
+                FROM hastalar h
+                JOIN kisiler k ON h.hasta_id = k.kisi_id
+                ORDER BY k.kisi_id; ";
 
-            dtHastalar = new DataTable();
-            dtHastalar.Columns.Add("ID", typeof(int));
-            dtHastalar.Columns.Add("TC Kimlik", typeof(string));
-            dtHastalar.Columns.Add("Ad", typeof(string));
-            dtHastalar.Columns.Add("Soyad", typeof(string));
-            dtHastalar.Columns.Add("Doğum Tarihi", typeof(string));
-            dtHastalar.Columns.Add("Cinsiyet", typeof(string));
-            dtHastalar.Columns.Add("Kan Grubu", typeof(string));
-            dtHastalar.Columns.Add("Sigorta", typeof(string));
-            dtHastalar.Columns.Add("Cep Telefonu", typeof(string));
-
-            // Telefonlar başında 0 olmadan 10 hane olacak şekilde
-            dtHastalar.Rows.Add(1, "12907520331", "Ahmet", "Yılmaz", "1990-05-14", "Erkek", "A Rh+", "SGK", "5321112233");
-            dtHastalar.Rows.Add(2, "24567891234", "Zeynep", "Kaya", "1995-08-22", "Kadın", "0 Rh+", "Özel Sigorta", "5424445566");
-            dtHastalar.Rows.Add(3, "35678901235", "Mehmet", "Demir", "1985-11-03", "Erkek", "B Rh-", "SGK", "5557778899");
-            dtHastalar.Rows.Add(4, "41234567890", "Ayşe", "Çelik", "1992-03-19", "Kadın", "AB Rh+", "SGK", "5332223344");
-            dtHastalar.Rows.Add(5, "52345678901", "Emre", "Arslan", "1988-07-08", "Erkek", "A Rh-", "Ücretli", "5443334455");
-            dtHastalar.Rows.Add(6, "63456789012", "Fatma", "Yıldız", "1979-12-27", "Kadın", "0 Rh-", "SGK", "5056667788");
-            dtHastalar.Rows.Add(7, "74567890123", "Caner", "Koç", "2000-01-15", "Erkek", "B Rh+", "Özel Sigorta", "5308889900");
-            dtHastalar.Rows.Add(8, "85678901234", "Elif", "Aydın", "1998-09-30", "Kadın", "A Rh+", "SGK", "5419990011");
+                dtHastalar = DbHelper.SorguCalistir(sql);
+            dgvHastalar.DataSource = dtHastalar;
         }
 
         // =========================================================================
@@ -321,63 +303,80 @@ namespace HastaneYonetimSistemi.Modules
                 return;
             }
 
-            if (seciliId == -1)
+            try
             {
-                // --- YENİ HASTA EKLEME (KALITIM: ÖNCE kisiler, SONRA hastalar) ---
-                // TODO [SQL - INSERT]:
-                // 1) INSERT INTO kisiler (tc_kimlik, ad, soyad, dogum_tarihi, cinsiyet, telefon)
-                //    VALUES (@tc, @ad, @soyad, @dogumTarihi, @cinsiyet, @tel) RETURNING kisi_id;
-                // 2) INSERT INTO hastalar (hasta_id, kan_grubu, sigorta_turu)
-                //    VALUES (@yeniKisiId, @kanGrubu, @sigortaTuru);
-
-                int yeniId = dtHastalar.Rows.Count > 0 ? Convert.ToInt32(dtHastalar.Compute("MAX(ID)", "")) + 1 : 1;
-                dtHastalar.Rows.Add(yeniId, tc, ad, soyad, dogumTarihi, cinsiyet, cmbKanGrubu.Text, cmbSigorta.Text, tel);
-            }
-            else
-            {
-                // --- MEVCUT HASTAYI GÜNCELLEME ---
-                // TODO [SQL - UPDATE]:
-                // 1) UPDATE kisiler SET tc_kimlik=@tc, ad=@ad, soyad=@soyad, dogum_tarihi=@dogumTarihi, cinsiyet=@cinsiyet, telefon=@tel
-                //    WHERE kisi_id = @seciliId;
-                // 2) UPDATE hastalar SET kan_grubu=@kanGrubu, sigorta_turu=@sigortaTuru
-                //    WHERE hasta_id = @seciliId;
-
-                foreach (DataRow row in dtHastalar.Rows)
+                if (seciliId == -1)
                 {
-                    if ((int)row["ID"] == seciliId)
-                    {
-                        row["TC Kimlik"] = tc;
-                        row["Ad"] = ad;
-                        row["Soyad"] = soyad;
-                        row["Doğum Tarihi"] = dogumTarihi;
-                        row["Cinsiyet"] = cinsiyet;
-                        row["Kan Grubu"] = cmbKanGrubu.Text;
-                        row["Sigorta"] = cmbSigorta.Text;
-                        row["Cep Telefonu"] = tel;
-                        break;
-                    }
+                    int yeniId = Convert.ToInt32(DbHelper.TekDegerAl(@"INSERT INTO kisiler(tc_kimlik, ad, soyad, dogum_tarihi,cinsiyet,telefon)
+                        VALUES (@tc,@ad, @soyad,@dogum, @cinsiyet, @tel) RETURNING kisi_id;",
+                        new NpgsqlParameter("@tc", tc),
+                        new NpgsqlParameter("@ad", ad),
+                        new NpgsqlParameter("@soyad", soyad),
+                        new NpgsqlParameter("@dogum", dtpDogumTarihi.Value.Date),
+                        new NpgsqlParameter("@cinsiyet", cinsiyet),
+                        new NpgsqlParameter("@tel", tel)));
+
+                    DbHelper.KomutCalistir(@"INSERT INTO hastalar (hasta_id, kan_grubu, sigorta_turu) VALUES (@id,@kan,@sigorta);",
+                        new NpgsqlParameter("@id", yeniId),
+                        new NpgsqlParameter("@kan", cmbKanGrubu.Text),
+                        new NpgsqlParameter("@sigorta", cmbSigorta.Text));
                 }
+                else
+                {
+                    DbHelper.KomutCalistir(
+                        @"UPDATE kisiler SET tc_kimlik=@tc, ad=@ad, soyad=@soyad,
+                          dogum_tarihi=@dogum, cinsiyet=@cinsiyet, telefon=@tel
+                          WHERE kisi_id=@id;",
+                        new NpgsqlParameter("@tc", tc),
+                        new NpgsqlParameter("@ad", ad),
+                        new NpgsqlParameter("@soyad", soyad),
+                        new NpgsqlParameter("@dogum", dtpDogumTarihi.Value.Date),
+                        new NpgsqlParameter("@cinsiyet", cinsiyet),
+                        new NpgsqlParameter("@tel", tel),
+                        new NpgsqlParameter("@id", seciliId));
+
+                    DbHelper.KomutCalistir(
+                        @"UPDATE hastalar SET kan_grubu=@kan, sigorta_turu=@sigorta
+              WHERE hasta_id=@id;",
+                        new NpgsqlParameter("@kan", cmbKanGrubu.Text),
+                        new NpgsqlParameter("@sigorta", cmbSigorta.Text),
+                        new NpgsqlParameter("@id", seciliId));
+                }
+                HastalariYukle();
+                FormuTemizle();
             }
-            FormuTemizle();
+            catch (PostgresException ex) when (ex.SqlState == "23505")
+            {
+                MessageBox.Show("Bu TC Kimlik Numarası sistemde zaten kayıtlı! Lütfen farklı bir TC giriniz.",
+                    "Mükerrer TC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtTc.Focus();
+            }
         }
 
         private void BtnSil_Click(object sender, EventArgs e)
         {
-            if (seciliId == -1) return;
-
-            // TODO [SQL - DELETE]: Kalıtım ilişkisi nedeniyle önce alt tablodan (hastalar), sonra üst tablodan (kisiler) silinir:
-            // DELETE FROM hastalar WHERE hasta_id = @seciliId;
-            // DELETE FROM kisiler WHERE kisi_id = @seciliId;
-
-            foreach (DataRow row in dtHastalar.Rows)
+            if (seciliId == -1)
             {
-                if ((int)row["ID"] == seciliId)
-                {
-                    dtHastalar.Rows.Remove(row);
-                    break;
-                }
+                MessageBox.Show("Lütfen silinecek hastayı tablodan seçiniz.", "Seçim Yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
             }
-            FormuTemizle();
+            if (MessageBox.Show("Seçili hastayı ve bağlı kayıtlarını silmek istediğinize emin misiniz?",
+                "Hasta Sil", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+            try
+            {
+                // ON DELETE CASCADE olduğu için kisiler'den silince hastalar'dan da otomatik silinir
+                DbHelper.KomutCalistir("DELETE FROM kisiler WHERE kisi_id = @id;",
+                    new NpgsqlParameter("@id", seciliId));
+
+                HastalariYukle();
+                FormuTemizle();
+            }
+            catch (PostgresException ex) when (ex.SqlState == "23503")
+            {
+                MessageBox.Show("Bu hastaya ait korunmalı kayıtlar bulunduğu için silinemez!",
+                    "İlişkili Kayıt Koruması", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void FormuTemizle()

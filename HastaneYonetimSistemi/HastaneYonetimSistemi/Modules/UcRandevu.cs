@@ -4,10 +4,11 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using HastaneYonetimSistemi.Helpers;
+using Npgsql;
 
 namespace HastaneYonetimSistemi.Modules
 {
-    public class UcRandevu : UserControl
+    public class UcRandevu : UserControl, ISekmeYenilenebilir
     {
         private DataTable dtRandevular;
         private DataGridView dgvRandevular;
@@ -19,9 +20,9 @@ namespace HastaneYonetimSistemi.Modules
         public UcRandevu()
         {
             this.BackColor = ThemeColors.ContentBg;
-            InitDummyData();
             BuildUI();
-            dgvRandevular.DataSource = dtRandevular;
+            ComboBoxlariYukle();
+            RandevulariYukle();
 
             // Sütunlar sıkışmasın: ID gizli, genişlikler içeriğe göre, son sütun kalan boşluğu doldurur
             dgvRandevular.Columns["ID"].Visible = false;
@@ -32,41 +33,49 @@ namespace HastaneYonetimSistemi.Modules
                 c.MinimumWidth = 70;
         }
 
+        // Poliklinikler veya Doktorlar sekmesinden buraya geri dönüldüğünde yeni eklenenleri anında yükler
+        public void SekmeSecildi()
+        {
+            ComboBoxlariYukle();
+            RandevulariYukle();
+        }
+
+        private void ComboBoxlariYukle()
+        {
+            string eskiPol = cmbPoliklinik.Text;
+            string eskiDok = cmbDoktor.Text;
+
+            cmbPoliklinik.Items.Clear();
+            cmbPoliklinik.Items.AddRange(Tanimlar.AktifPoliklinikleriGetir());
+            int pIdx = cmbPoliklinik.FindStringExact(eskiPol);
+            if (pIdx >= 0) cmbPoliklinik.SelectedIndex = pIdx;
+
+            cmbDoktor.Items.Clear();
+            cmbDoktor.Items.AddRange(Tanimlar.DoktorlariGetir());
+            int dIdx = cmbDoktor.FindStringExact(eskiDok);
+            if (dIdx >= 0) cmbDoktor.SelectedIndex = dIdx;
+        }
+
         // =========================================================================
         // 1. GEÇİCİ VERİLER (İLERİDE SQL SELECT SORGULARI BURAYA YAZILACAK)
         // =========================================================================
-        private void InitDummyData()
+       private void RandevulariYukle()
         {
-            // TODO [SQL - SELECT]: Veritabanına geçildiğinde randevu listesini çekmek için:
-            // SELECT r.randevu_id, k.tc_kimlik, (k.ad || ' ' || k.soyad) AS hasta_ad_soyad,
-            //        p.poliklinik_adi, (d_kisi.ad || ' ' || d_kisi.soyad) AS doktor_adi,
-            //        r.randevu_tarihi, r.randevu_saati, r.durum
-            // FROM randevular r
-            // JOIN hastalar h ON r.hasta_id = h.hasta_id
-            // JOIN kisiler k ON h.hasta_id = k.kisi_id
-            // JOIN doktorlar d ON r.doktor_id = d.doktor_id
-            // JOIN kisiler d_kisi ON d.doktor_id = d_kisi.kisi_id
-            // JOIN poliklinikler p ON d.poliklinik_id = p.poliklinik_id;
+            string sql = @"SELECT r.randevu_id AS ""ID"", k.tc_kimlik AS ""Hasta TC"",(k.ad || ' ' || k.soyad) AS ""Hasta Ad Soyad"",
+                p.poliklinik_adi AS ""Poliklinik"", (d.unvan || ' ' || dk.ad ||' ' || dk.soyad) as ""Doktor"",
+                r.randevu_tarihi AS ""Tarih"", TO_CHAR(r.randevu_saati, 'HH24:MI') as ""Saat"", r.durum AS ""Durum""
+                FROM randevular r
+                JOIN hastalar h ON r.hasta_id = h.hasta_id
+                JOIN kisiler k ON h.hasta_id = k.kisi_id
+                JOIN doktorlar d ON r.doktor_id = d.doktor_id
+                JOIN kisiler dk ON d.doktor_id = dk.kisi_id
+                JOIN poliklinikler p ON d.poliklinik_id = p.poliklinik_id
+                ORDER BY r.randevu_tarihi DESC, r.randevu_saati;";
 
-            dtRandevular = new DataTable();
-            dtRandevular.Columns.Add("ID", typeof(int));
-            dtRandevular.Columns.Add("Hasta TC", typeof(string));
-            dtRandevular.Columns.Add("Hasta Ad Soyad", typeof(string));
-            dtRandevular.Columns.Add("Poliklinik", typeof(string));
-            dtRandevular.Columns.Add("Doktor", typeof(string));
-            dtRandevular.Columns.Add("Tarih", typeof(string));
-            dtRandevular.Columns.Add("Saat", typeof(string));
-            dtRandevular.Columns.Add("Durum", typeof(string));
+            dtRandevular = DbHelper.SorguCalistir(sql);
+            dgvRandevular.DataSource = dtRandevular;
+            dgvRandevular.Columns["ID"].Visible = false;
 
-            // Başlangıç için örnek randevu kayıtları
-            dtRandevular.Rows.Add(1, "12907520331", "Ahmet Yılmaz", "Kardiyoloji", "Dr. Ali Arda Dilek", DateTime.Today.ToString("yyyy-MM-dd"), "09:30", "Bekliyor");
-            dtRandevular.Rows.Add(2, "24567891234", "Zeynep Kaya", "Dahiliye (İç Hastalıkları)", "Dr. Yusuf Sunav", DateTime.Today.ToString("yyyy-MM-dd"), "10:30", "Tamamlandı");
-            dtRandevular.Rows.Add(3, "35678901235", "Mehmet Demir", "Ortopedi", "Dr. Oktay Sürmeli", DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"), "14:00", "Bekliyor");
-            dtRandevular.Rows.Add(4, "41234567890", "Ayşe Çelik", "Kardiyoloji", "Dr. Ali Arda Dilek", DateTime.Today.ToString("yyyy-MM-dd"), "11:00", "Tamamlandı");
-            dtRandevular.Rows.Add(5, "52345678901", "Emre Arslan", "Göz Hastalıkları", "Dr. Yusuf Sunav", DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"), "09:00", "Bekliyor");
-            dtRandevular.Rows.Add(6, "63456789012", "Fatma Yıldız", "Ortopedi", "Dr. Oktay Sürmeli", DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"), "15:30", "Tamamlandı");
-            dtRandevular.Rows.Add(7, "74567890123", "Caner Koç", "Kulak Burun Boğaz", "Dr. Yusuf Sunav", DateTime.Today.ToString("yyyy-MM-dd"), "13:30", "Tamamlandı");
-            dtRandevular.Rows.Add(8, "85678901234", "Elif Aydın", "Nöroloji", "Dr. Ali Arda Dilek", DateTime.Today.AddDays(2).ToString("yyyy-MM-dd"), "10:00", "Bekliyor");
         }
 
         // =========================================================================
@@ -115,16 +124,9 @@ namespace HastaneYonetimSistemi.Modules
             txtHastaAdSoyad = AddFormField(pnlForm, "Hasta Ad Soyad", ref y);
             txtHastaAdSoyad.KeyPress += SadeceHarf_KeyPress;
 
-            // TODO [SQL - SELECT]: Poliklinik listesi veritabanından çekilecek:
-            // SELECT poliklinik_id, poliklinik_adi FROM poliklinikler WHERE aktif_mi = true;
-            string[] poliklinikler = { "Kardiyoloji", "Dahiliye (İç Hastalıkları)", "Ortopedi", "Göz Hastalıkları", "Kulak Burun Boğaz", "Nöroloji" };
-            cmbPoliklinik = AddComboField(pnlForm, "Poliklinik", poliklinikler, ref y);
-
-            // TODO [SQL - SELECT]: Doktor listesi veritabanından çekilecek:
-            // SELECT d.doktor_id, (d.unvan || ' ' || k.ad || ' ' || k.soyad) AS doktor_ad
-            // FROM doktorlar d JOIN kisiler k ON d.doktor_id = k.kisi_id;
-            string[] doktorlar = { "Dr. Ali Arda Dilek", "Dr. Yusuf Sunav", "Dr. Oktay Sürmeli" };
-            cmbDoktor = AddComboField(pnlForm, "Doktor", doktorlar, ref y);
+            // Poliklinik ve Doktor listeleri ComboBoxlariYukle() ile doğrudan PostgreSQL'den canlı çekilir
+            cmbPoliklinik = AddComboField(pnlForm, "Poliklinik", Array.Empty<string>(), ref y);
+            cmbDoktor = AddComboField(pnlForm, "Doktor", Array.Empty<string>(), ref y);
 
             // Randevu Tarihi Seçici
             var lblTarih = new Label { Text = "Randevu Tarihi", Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(20, y) };
@@ -302,79 +304,100 @@ namespace HastaneYonetimSistemi.Modules
                 return;
             }
 
-            // 4. ÇAKIŞMA KONTROLÜ: Aynı doktora, aynı tarih ve saatte (İptal edilmemiş) başka randevu var mı?
-            // TODO [SQL - SELECT COUNT]: Veritabanında çakışma kontrolü için:
-            // SELECT COUNT(*) FROM randevular
-            // WHERE doktor_id = @doktorId AND randevu_tarihi = @tarih AND randevu_saati = @saat
-            //   AND durum <> 'İptal' AND randevu_id <> @seciliId;
-            foreach (DataRow row in dtRandevular.Rows)
+            // 1) TC'den hasta_id bul (Kayıtlı değilse uyar!)
+            object? hastaObj = DbHelper.TekDegerAl(
+                "SELECT h.hasta_id FROM hastalar h JOIN kisiler k ON h.hasta_id = k.kisi_id WHERE k.tc_kimlik = @tc;",
+                new NpgsqlParameter("@tc", tc));
+            if (hastaObj == null)
             {
-                int rowId = (int)row["ID"];
-                if (rowId != seciliId &&
-                    row["Doktor"].ToString() == cmbDoktor.Text &&
-                    row["Tarih"].ToString() == tarih &&
-                    row["Saat"].ToString() == saat &&
-                    row["Durum"].ToString() != "İptal")
-                {
-                    MessageBox.Show("Seçilen doktorun bu tarih ve saatte zaten aktif bir randevusu bulunmaktadır!", "Randevu Çakışması", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
+                MessageBox.Show("Bu TC ile kayıtlı hasta bulunamadı! Önce Hasta Kabul'den kaydedin.", "Hasta Yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            int hastaId = Convert.ToInt32(hastaObj);
+
+            // 2) Doktor adından doktor_id bul
+            object? doktorObj = DbHelper.TekDegerAl(
+                "SELECT d.doktor_id FROM doktorlar d JOIN kisiler k ON d.doktor_id = k.kisi_id WHERE (d.unvan || ' ' || k.ad || ' ' || k.soyad) = @ad;",
+                new NpgsqlParameter("@ad", cmbDoktor.Text));
+            if (doktorObj == null)
+            {
+                MessageBox.Show("Seçilen doktor veritabanında bulunamadı! Lütfen Doktorlar sekmesinden kontrol edin.", "Doktor Bulunamadı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            int doktorId = Convert.ToInt32(doktorObj);
+
+            DateTime tarihVal = dtpTarih.Value.Date;
+            TimeSpan saatVal = TimeSpan.Parse(saat); // PostgreSQL TIME sütunu için TimeSpan gönderilir!
+
+            // 3) Veritabanında randevu çakışma kontrolü
+            int cakisma = Convert.ToInt32(DbHelper.TekDegerAl(
+                @"SELECT COUNT(*) FROM randevular
+      WHERE doktor_id = @dId AND randevu_tarihi = @tarih AND randevu_saati = @saat
+        AND durum <> 'İptal' AND randevu_id <> @id;",
+                new NpgsqlParameter("@dId", doktorId),
+                new NpgsqlParameter("@tarih", tarihVal),
+                new NpgsqlParameter("@saat", saatVal),
+                new NpgsqlParameter("@id", seciliId)));
+
+            if (cakisma > 0)
+            {
+                MessageBox.Show("Seçilen doktorun bu tarih ve saatte zaten aktif bir randevusu var!", "Randevu Çakışması", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
             }
 
+            // 4) Ekle veya Güncelle
             if (seciliId == -1)
             {
-                // --- YENİ RANDEVU EKLEME ---
-                // TODO [SQL - INSERT]: Veritabanına yeni randevu eklemek için:
-                // INSERT INTO randevular (hasta_id, doktor_id, randevu_tarihi, randevu_saati, durum)
-                // VALUES (@hastaId, @doktorId, @tarih, @saat, @durum);
-
-                int yeniId = dtRandevular.Rows.Count > 0 ? Convert.ToInt32(dtRandevular.Compute("MAX(ID)", "")) + 1 : 1;
-                dtRandevular.Rows.Add(yeniId, tc, adSoyad, cmbPoliklinik.Text, cmbDoktor.Text, tarih, saat, cmbDurum.Text);
+                DbHelper.KomutCalistir(
+                    @"INSERT INTO randevular (hasta_id, doktor_id, randevu_tarihi, randevu_saati, durum)
+          VALUES (@hId, @dId, @tarih, @saat, @durum);",
+                    new NpgsqlParameter("@hId", hastaId),
+                    new NpgsqlParameter("@dId", doktorId),
+                    new NpgsqlParameter("@tarih", tarihVal),
+                    new NpgsqlParameter("@saat", saatVal),
+                    new NpgsqlParameter("@durum", cmbDurum.Text));
             }
             else
             {
-                // --- MEVCUT RANDEVUYU GÜNCELLEME ---
-                // TODO [SQL - UPDATE]: Veritabanında randevu güncellemek için:
-                // UPDATE randevular
-                // SET doktor_id = @doktorId, randevu_tarihi = @tarih, randevu_saati = @saat, durum = @durum
-                // WHERE randevu_id = @seciliId;
-
-                foreach (DataRow row in dtRandevular.Rows)
-                {
-                    if ((int)row["ID"] == seciliId)
-                    {
-                        row["Hasta TC"] = tc;
-                        row["Hasta Ad Soyad"] = adSoyad;
-                        row["Poliklinik"] = cmbPoliklinik.Text;
-                        row["Doktor"] = cmbDoktor.Text;
-                        row["Tarih"] = tarih;
-                        row["Saat"] = saat;
-                        row["Durum"] = cmbDurum.Text;
-                        break;
-                    }
-                }
+                DbHelper.KomutCalistir(
+                    @"UPDATE randevular
+          SET hasta_id=@hId, doktor_id=@dId, randevu_tarihi=@tarih, randevu_saati=@saat, durum=@durum
+          WHERE randevu_id=@id;",
+                    new NpgsqlParameter("@hId", hastaId),
+                    new NpgsqlParameter("@dId", doktorId),
+                    new NpgsqlParameter("@tarih", tarihVal),
+                    new NpgsqlParameter("@saat", saatVal),
+                    new NpgsqlParameter("@durum", cmbDurum.Text),
+                    new NpgsqlParameter("@id", seciliId));
             }
 
+            RandevulariYukle();
             FormuTemizle();
         }
 
         // Seçili randevuyu silme
         private void BtnSil_Click(object sender, EventArgs e)
         {
-            if (seciliId == -1) return;
-
-            // TODO [SQL - DELETE]: Veritabanından randevu silmek için:
-            // DELETE FROM randevular WHERE randevu_id = @seciliId;
-
-            foreach (DataRow row in dtRandevular.Rows)
+            if (seciliId == -1)
             {
-                if ((int)row["ID"] == seciliId)
-                {
-                    dtRandevular.Rows.Remove(row);
-                    break;
-                }
+                MessageBox.Show("Lütfen silinecek randevuyu tablodan seçiniz.", "Seçim Yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
             }
-            FormuTemizle();
+            if (MessageBox.Show("Seçili randevuyu silmek istediğinize emin misiniz?", "Randevu Sil",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+            try
+            {
+                DbHelper.KomutCalistir("DELETE FROM randevular WHERE randevu_id = @id;",
+                    new NpgsqlParameter("@id", seciliId));
+                RandevulariYukle();
+                FormuTemizle();
+            }
+            catch (PostgresException ex) when (ex.SqlState == "23503")
+            {
+                MessageBox.Show("Bu randevuya bağlı korunmalı kayıtlar bulunduğu için silinemez!",
+                    "İlişkili Kayıt Koruması", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         // Sağdaki formu sıfırlama

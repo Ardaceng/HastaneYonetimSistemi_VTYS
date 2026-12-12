@@ -35,7 +35,8 @@ namespace HastaneYonetimSistemi
 
             // 1. ÜST BAR
             pnlTopBar = new Panel { Dock = DockStyle.Top, Height = 38, BackColor = ThemeColors.TopBarBg };
-            pnlTopBar.MouseDown += (s, e) => {
+            pnlTopBar.MouseDown += (s, e) =>
+            {
                 if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, 0x2, 0); }
             };
 
@@ -225,6 +226,11 @@ namespace HastaneYonetimSistemi
                 TextAlign = ContentAlignment.MiddleCenter
             };
             pnlContent.Controls.Add(lbl);
+        }
+
+        private void Form1_Load(object sender, EventArgs e)
+        {
+
         }
     }
 }
