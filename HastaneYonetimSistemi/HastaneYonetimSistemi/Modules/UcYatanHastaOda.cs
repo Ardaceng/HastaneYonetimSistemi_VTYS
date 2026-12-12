@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using HastaneYonetimSistemi.Helpers;
+using Npgsql;
 
 namespace HastaneYonetimSistemi.Modules
 {
@@ -16,9 +17,10 @@ namespace HastaneYonetimSistemi.Modules
     // =========================================================================
     public class UcYatanHastaOda : UserControl
     {
-        private DataTable dtOdalar;        // odalar
-        private DataTable dtYataklar;      // yataklar (+ oda bilgisi)
-        private DataTable dtYatislar;      // yatis_kayitlari (+ hasta, yatak, oda, doktor)
+        private DataTable dtOdalar = new DataTable();
+        private DataTable dtYataklar = new DataTable();
+        private DataTable dtYatislar = new DataTable();
+        private DataTable dtDoktorlar = new DataTable();
 
         private DataGridView dgvYatislar, dgvYataklar, dgvOdalar;
         private TextBox txtAra, txtHastaTc, txtHastaAdSoyad;
@@ -31,91 +33,61 @@ namespace HastaneYonetimSistemi.Modules
         public UcYatanHastaOda()
         {
             this.BackColor = ThemeColors.ContentBg;
-            InitDummyData();
+            this.Padding = new Padding(12);
             BuildUI();
-            YenileGridler();
+            VerileriYukle();
         }
 
         // =========================================================================
-        // 1. GEÇİCİ VERİLER (İLERİDE SQL SELECT SORGULARI BURAYA YAZILACAK)
+        // 1. VERİTABANINDAN VERİ YÜKLEME
         // =========================================================================
-        private void InitDummyData()
+        private void VerileriYukle()
         {
-            // --- 1) odalar ---
-            // TODO [SQL - SELECT]:
-            // SELECT oda_id, oda_numarasi, kat, oda_tipi, gunluk_ucret FROM odalar ORDER BY oda_numarasi;
-            dtOdalar = new DataTable();
-            dtOdalar.Columns.Add("oda_id", typeof(int));
-            dtOdalar.Columns.Add("Oda No", typeof(string));
-            dtOdalar.Columns.Add("Kat", typeof(string));
-            dtOdalar.Columns.Add("Oda Tipi", typeof(string));
-            dtOdalar.Columns.Add("Günlük Ücret (₺)", typeof(decimal));
+            dtOdalar = DbHelper.SorguCalistir(
+                @"SELECT oda_id, oda_numarasi AS ""Oda No"", kat AS ""Kat"",
+                         oda_tipi AS ""Oda Tipi"", gunluk_ucret AS ""Günlük Ücret (₺)""
+                  FROM odalar ORDER BY oda_numarasi;");
 
-            dtOdalar.Rows.Add(1, "101", "1. Kat", "Standart", 750.00m);
-            dtOdalar.Rows.Add(2, "102", "1. Kat", "Standart", 750.00m);
-            dtOdalar.Rows.Add(3, "201", "2. Kat", "VIP", 1800.00m);
-            dtOdalar.Rows.Add(4, "202", "2. Kat", "VIP", 1800.00m);
-            dtOdalar.Rows.Add(5, "YB-1", "Zemin", "Yoğun Bakım", 3000.00m);
-            dtOdalar.Rows.Add(6, "YB-2", "Zemin", "Yoğun Bakım", 3000.00m);
+            dtYataklar = DbHelper.SorguCalistir(
+                @"SELECT y.yatak_id, y.oda_id, o.oda_numarasi AS ""Oda No"", o.oda_tipi AS ""Oda Tipi"",
+                         y.yatak_numarasi AS ""Yatak No"", y.dolu_mu,
+                         CASE WHEN y.dolu_mu THEN 'Dolu' ELSE 'Boş' END AS ""Durum""
+                  FROM yataklar y
+                  JOIN odalar o ON y.oda_id = o.oda_id
+                  ORDER BY o.oda_numarasi, y.yatak_numarasi;");
 
-            // --- 2) yataklar ---
-            // TODO [SQL - SELECT]:
-            // SELECT y.yatak_id, y.oda_id, o.oda_numarasi, o.oda_tipi, y.yatak_numarasi, y.dolu_mu
-            // FROM yataklar y
-            // JOIN odalar o ON y.oda_id = o.oda_id
-            // ORDER BY o.oda_numarasi, y.yatak_numarasi;
-            dtYataklar = new DataTable();
-            dtYataklar.Columns.Add("yatak_id", typeof(int));
-            dtYataklar.Columns.Add("oda_id", typeof(int));
-            dtYataklar.Columns.Add("Oda No", typeof(string));
-            dtYataklar.Columns.Add("Oda Tipi", typeof(string));
-            dtYataklar.Columns.Add("Yatak No", typeof(string));
-            dtYataklar.Columns.Add("dolu_mu", typeof(bool));
-            dtYataklar.Columns.Add("Durum", typeof(string));
+            dtYatislar = DbHelper.SorguCalistir(
+                @"SELECT yk.yatis_id, yk.yatak_id, k.tc_kimlik AS ""Hasta TC"",
+                         (k.ad || ' ' || k.soyad) AS ""Hasta Ad Soyad"",
+                         o.oda_numarasi AS ""Oda No"", yt.yatak_numarasi AS ""Yatak No"",
+                         o.oda_tipi AS ""Oda Tipi"",
+                         (d.unvan || ' ' || dk.ad || ' ' || dk.soyad) AS ""Sorumlu Doktor"",
+                         TO_CHAR(yk.giris_tarihi, 'YYYY-MM-DD') AS ""Giriş Tarihi"",
+                         COALESCE(TO_CHAR(yk.cikis_tarihi, 'YYYY-MM-DD'), '') AS ""Çıkış Tarihi""
+                  FROM yatis_kayitlari yk
+                  JOIN hastalar h  ON yk.hasta_id = h.hasta_id
+                  JOIN kisiler k   ON h.hasta_id = k.kisi_id
+                  JOIN yataklar yt ON yk.yatak_id = yt.yatak_id
+                  JOIN odalar o    ON yt.oda_id = o.oda_id
+                  JOIN doktorlar d ON yk.sorumlu_doktor_id = d.doktor_id
+                  JOIN kisiler dk  ON d.doktor_id = dk.kisi_id
+                  ORDER BY yk.giris_tarihi DESC, yk.yatis_id DESC;");
 
-            dtYataklar.Rows.Add(1, 1, "101", "Standart", "Y-1", true, "Dolu");
-            dtYataklar.Rows.Add(2, 1, "101", "Standart", "Y-2", false, "Boş");
-            dtYataklar.Rows.Add(3, 2, "102", "Standart", "Y-1", false, "Boş");
-            dtYataklar.Rows.Add(4, 2, "102", "Standart", "Y-2", false, "Boş");
-            dtYataklar.Rows.Add(5, 3, "201", "VIP", "Y-1", false, "Boş");
-            dtYataklar.Rows.Add(6, 4, "202", "VIP", "Y-1", true, "Dolu");
-            dtYataklar.Rows.Add(7, 5, "YB-1", "Yoğun Bakım", "Y-1", false, "Boş");
-            dtYataklar.Rows.Add(8, 6, "YB-2", "Yoğun Bakım", "Y-1", false, "Boş");
+            dtDoktorlar = DbHelper.SorguCalistir(
+                @"SELECT d.doktor_id, (d.unvan || ' ' || k.ad || ' ' || k.soyad) AS ad
+                  FROM doktorlar d
+                  JOIN kisiler k ON d.doktor_id = k.kisi_id
+                  ORDER BY k.ad;");
 
-            // --- 3) yatis_kayitlari ---
-            // TODO [SQL - SELECT]:
-            // SELECT yk.yatis_id, yk.yatak_id, k.tc_kimlik, (k.ad || ' ' || k.soyad) AS hasta_ad_soyad,
-            //        o.oda_numarasi, yt.yatak_numarasi, o.oda_tipi,
-            //        (dk.ad || ' ' || dk.soyad) AS sorumlu_doktor,
-            //        yk.giris_tarihi, yk.cikis_tarihi
-            // FROM yatis_kayitlari yk
-            // JOIN hastalar h ON yk.hasta_id = h.hasta_id
-            // JOIN kisiler k ON h.hasta_id = k.kisi_id
-            // JOIN yataklar yt ON yk.yatak_id = yt.yatak_id
-            // JOIN odalar o ON yt.oda_id = o.oda_id
-            // JOIN doktorlar d ON yk.sorumlu_doktor_id = d.doktor_id
-            // JOIN kisiler dk ON d.doktor_id = dk.kisi_id
-            // ORDER BY yk.giris_tarihi DESC;
-            dtYatislar = new DataTable();
-            dtYatislar.Columns.Add("yatis_id", typeof(int));
-            dtYatislar.Columns.Add("yatak_id", typeof(int));
-            dtYatislar.Columns.Add("Hasta TC", typeof(string));
-            dtYatislar.Columns.Add("Hasta Ad Soyad", typeof(string));
-            dtYatislar.Columns.Add("Oda No", typeof(string));
-            dtYatislar.Columns.Add("Yatak No", typeof(string));
-            dtYatislar.Columns.Add("Oda Tipi", typeof(string));
-            dtYatislar.Columns.Add("Sorumlu Doktor", typeof(string));
-            dtYatislar.Columns.Add("Giriş Tarihi", typeof(string));
-            dtYatislar.Columns.Add("Çıkış Tarihi", typeof(string));
+            cmbOda.Items.Clear();
+            foreach (DataRow r in dtOdalar.Rows)
+                cmbOda.Items.Add($"{r["Oda No"]} - {r["Oda Tipi"]} ({r["Kat"]})");
 
-            dtYatislar.Rows.Add(1, 1, "12907520331", "Ahmet Yılmaz", "101", "Y-1", "Standart",
-                "Dr. Ali Arda Dilek", DateTime.Today.AddDays(-3).ToString("yyyy-MM-dd"), "");
-            dtYatislar.Rows.Add(2, 5, "35678901235", "Mehmet Demir", "201", "Y-1", "VIP",
-                "Dr. Oktay Sürmeli", DateTime.Today.AddDays(-5).ToString("yyyy-MM-dd"), DateTime.Today.ToString("yyyy-MM-dd"));
-            dtYatislar.Rows.Add(3, 6, "52345678901", "Emre Arslan", "202", "Y-1", "VIP",
-                "Dr. Yusuf Sunav", DateTime.Today.AddDays(-2).ToString("yyyy-MM-dd"), "");
-            dtYatislar.Rows.Add(4, 7, "63456789012", "Fatma Yıldız", "YB-1", "Y-1", "Yoğun Bakım",
-                "Dr. Ali Arda Dilek", DateTime.Today.AddDays(-4).ToString("yyyy-MM-dd"), DateTime.Today.AddDays(-2).ToString("yyyy-MM-dd"));
+            cmbDoktor.Items.Clear();
+            foreach (DataRow r in dtDoktorlar.Rows)
+                cmbDoktor.Items.Add(r["ad"].ToString()!);
+
+            YenileGridler();
         }
 
         // =========================================================================
@@ -123,77 +95,92 @@ namespace HastaneYonetimSistemi.Modules
         // =========================================================================
         private void BuildUI()
         {
-            // ÜST BAŞLIK
-            var pnlHeader = new Panel { Dock = DockStyle.Top, Height = 55 };
+            var pnlHeader = new Panel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(0, 4, 0, 4) };
             var lblTitle = new Label
             {
                 Text = "YATAN HASTA, ODA VE YATAK YÖNETİMİ",
-                Font = new Font("Segoe UI", 16, FontStyle.Bold),
+                Font = new Font("Segoe UI", 15, FontStyle.Bold),
                 ForeColor = ThemeColors.TextDark,
                 AutoSize = true,
                 Location = new Point(0, 10)
             };
-            var btnYeni = CreateActionButton("Yeni Yatış Kaydı", ThemeColors.DarkButton, 155, 38);
+            var btnYeni = CreateActionButton("Yeni Yatış Kaydı", ThemeColors.DarkButton, 150, 36);
             btnYeni.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnYeni.Location = new Point(pnlHeader.Width - 160, 8);
+            btnYeni.Location = new Point(Math.Max(0, pnlHeader.Width - 154), 8);
             btnYeni.Click += (s, e) => FormuTemizle();
             pnlHeader.Controls.AddRange(new Control[] { lblTitle, btnYeni });
 
-            // ARAMA ÇUBUĞU
-            var pnlSearch = new Panel { Dock = DockStyle.Top, Height = 50 };
-            var lblAra = new Label { Text = "Hasta TC / Oda Ara:", Font = new Font("Segoe UI", 10), AutoSize = true, Location = new Point(0, 14) };
-            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(155, 11), MaxLength = 20 };
-            var btnSorgula = CreateActionButton("Sorgula", ThemeColors.DarkButton, 100, 30);
-            btnSorgula.Location = new Point(385, 10);
+            var pnlSearch = new Panel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(0, 4, 0, 4) };
+            var lblAra = new Label { Text = "Hasta TC / Oda Ara:", Font = new Font("Segoe UI", 10), AutoSize = true, Location = new Point(0, 12) };
+            txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 210, Location = new Point(150, 9), MaxLength = 20 };
+            var btnSorgula = CreateActionButton("Sorgula", ThemeColors.DarkButton, 96, 30);
+            btnSorgula.Location = new Point(370, 8);
             btnSorgula.Click += BtnSorgula_Click;
             pnlSearch.Controls.AddRange(new Control[] { lblAra, txtAra, btnSorgula });
 
-            // SAĞ FORM PANELİ
-            var pnlForm = new Panel { Dock = DockStyle.Right, Width = 310, BackColor = ThemeColors.ContentBg, AutoScroll = true };
-            int y = 5;
+            var pnlForm = new Panel
+            {
+                Dock = DockStyle.Right,
+                Width = 315,
+                BackColor = ThemeColors.ContentBg,
+                AutoScroll = true,
+                Padding = new Padding(12, 6, 12, 12)
+            };
+            int y = 6;
+            const int fieldWidth = 275;
 
-            txtHastaTc = AddFormField(pnlForm, "Hasta TC Kimlik No (11 Hane)", ref y);
+            txtHastaTc = AddFormField(pnlForm, "Hasta TC Kimlik No (11 Hane)", fieldWidth, ref y);
             txtHastaTc.MaxLength = 11;
             txtHastaTc.KeyPress += SadeceRakam_KeyPress;
+            txtHastaTc.TextChanged += (s, e) => TemizleHarfGirdisi(txtHastaTc);
 
-            txtHastaAdSoyad = AddFormField(pnlForm, "Hasta Ad Soyad", ref y);
+            txtHastaAdSoyad = AddFormField(pnlForm, "Hasta Ad Soyad", fieldWidth, ref y);
+            txtHastaAdSoyad.MaxLength = 80;
             txtHastaAdSoyad.KeyPress += SadeceHarf_KeyPress;
 
-            // Oda Seçimi -> Yatakları filtreler
-            cmbOda = AddComboField(pnlForm, "Oda Seçimi", Array.Empty<string>(), ref y);
-            foreach (DataRow r in dtOdalar.Rows)
-                cmbOda.Items.Add($"{r["Oda No"]} - {r["Oda Tipi"]} ({r["Kat"]})");
+            cmbOda = AddComboField(pnlForm, "Oda Seçimi", Array.Empty<string>(), fieldWidth, ref y);
             cmbOda.SelectedIndexChanged += (s, e) => YataklariDoldur();
 
-            // Yatak Seçimi (yataklar.yatak_id)
-            cmbYatak = AddComboField(pnlForm, "Yatak Seçimi (yataklar)", Array.Empty<string>(), ref y);
+            cmbYatak = AddComboField(pnlForm, "Yatak Seçimi (yataklar)", Array.Empty<string>(), fieldWidth, ref y);
 
-            // Sorumlu Doktor (yatis_kayitlari.sorumlu_doktor_id)
-            cmbDoktor = AddComboField(pnlForm, "Sorumlu Doktor", new[] { "Dr. Ali Arda Dilek", "Dr. Yusuf Sunav", "Dr. Oktay Sürmeli" }, ref y);
+            cmbDoktor = AddComboField(pnlForm, "Sorumlu Doktor", Array.Empty<string>(), fieldWidth, ref y);
 
-            // Giriş Tarihi (yatis_kayitlari.giris_tarihi)
-            pnlForm.Controls.Add(MakeLabel("Giriş Tarihi", 20, y));
-            dtpGirisTarihi = new DateTimePicker { Font = new Font("Segoe UI", 10.5f), Width = 270, Location = new Point(20, y + 20), Format = DateTimePickerFormat.Short, Value = DateTime.Today };
+            pnlForm.Controls.Add(MakeLabel("Giriş Tarihi", 12, y));
+            dtpGirisTarihi = new DateTimePicker
+            {
+                Font = new Font("Segoe UI", 10.5f),
+                Width = fieldWidth,
+                Location = new Point(12, y + 20),
+                Format = DateTimePickerFormat.Short,
+                Value = DateTime.Today
+            };
             pnlForm.Controls.Add(dtpGirisTarihi);
-            y += 54;
+            y += 56;
 
-            // Çıkış Tarihi (yatis_kayitlari.cikis_tarihi - Nullable)
-            pnlForm.Controls.Add(MakeLabel("Çıkış Tarihi (Taburcu olduysa işaretle)", 20, y));
-            dtpCikisTarihi = new DateTimePicker { Font = new Font("Segoe UI", 10.5f), Width = 270, Location = new Point(20, y + 20), Format = DateTimePickerFormat.Short, Value = DateTime.Today, ShowCheckBox = true, Checked = false };
+            pnlForm.Controls.Add(MakeLabel("Çıkış Tarihi (Taburcu olduysa işaretle)", 12, y));
+            dtpCikisTarihi = new DateTimePicker
+            {
+                Font = new Font("Segoe UI", 10.5f),
+                Width = fieldWidth,
+                Location = new Point(12, y + 20),
+                Format = DateTimePickerFormat.Short,
+                Value = DateTime.Today,
+                ShowCheckBox = true,
+                Checked = false
+            };
             pnlForm.Controls.Add(dtpCikisTarihi);
-            y += 60;
+            y += 62;
 
-            var btnKaydet = CreateActionButton("Kaydet / Güncelle", ThemeColors.SaveGreen, 160, 40);
-            btnKaydet.Location = new Point(20, y);
+            var btnKaydet = CreateActionButton("Kaydet / Güncelle", ThemeColors.SaveGreen, 162, 38);
+            btnKaydet.Location = new Point(12, y);
             btnKaydet.Click += BtnKaydet_Click;
 
-            var btnSil = CreateActionButton("Sil", ThemeColors.DeleteRed, 100, 40);
-            btnSil.Location = new Point(190, y);
+            var btnSil = CreateActionButton("Sil", ThemeColors.DeleteRed, 103, 38);
+            btnSil.Location = new Point(184, y);
             btnSil.Click += BtnSil_Click;
 
             pnlForm.Controls.AddRange(new Control[] { btnKaydet, btnSil });
 
-            // ORTA SEKMELER: Yatış Kayıtları / Yatak Durumu / Odalar
             var tabAlt = new TabControl { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10f) };
 
             var pageYatis = new TabPage("  Yatış Kayıtları  ");
@@ -212,6 +199,7 @@ namespace HastaneYonetimSistemi.Modules
 
             tabAlt.TabPages.AddRange(new[] { pageYatis, pageYatak, pageOda });
 
+            // Dock sırası kritik: Fill en önce, Top ve Right paneller sonra eklenir
             this.Controls.Add(tabAlt);
             this.Controls.Add(pnlForm);
             this.Controls.Add(pnlSearch);
@@ -237,7 +225,7 @@ namespace HastaneYonetimSistemi.Modules
         private static void AyarlaSutunlar(DataGridView dgv, string[] gizli)
         {
             dgv.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
-            dgv.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
+            dgv.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells;
             foreach (var g in gizli)
                 if (dgv.Columns.Contains(g)) dgv.Columns[g].Visible = false;
 
@@ -263,7 +251,7 @@ namespace HastaneYonetimSistemi.Modules
             cmbYatak.Items.Clear();
             if (cmbOda.SelectedIndex == -1) return;
 
-            string odaNo = cmbOda.Text.Split('-')[0].Trim();
+            string odaNo = cmbOda.Text.Substring(0, cmbOda.Text.IndexOf(" - ", StringComparison.Ordinal)).Trim();
             foreach (DataRow r in dtYataklar.Rows)
             {
                 if (r["Oda No"].ToString() == odaNo)
@@ -278,8 +266,6 @@ namespace HastaneYonetimSistemi.Modules
         private void BtnSorgula_Click(object? sender, EventArgs e)
         {
             string f = txtAra.Text.Trim().Replace("'", "''");
-            // TODO [SQL - SELECT WHERE]:
-            // WHERE k.tc_kimlik LIKE @filtre OR o.oda_numarasi ILIKE @filtre;
             dtYatislar.DefaultView.RowFilter = string.IsNullOrEmpty(f) ? "" :
                 $"[Hasta TC] LIKE '%{f}%' OR [Hasta Ad Soyad] LIKE '%{f}%' OR [Oda No] LIKE '%{f}%'";
         }
@@ -320,12 +306,14 @@ namespace HastaneYonetimSistemi.Modules
             if (tc.Length != 11 || !tc.All(char.IsDigit))
             {
                 MessageBox.Show("Hasta TC Kimlik Numarası 11 haneli ve sadece rakam olmalıdır.", "Geçersiz TC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtHastaTc.Focus(); return;
+                txtHastaTc.Focus();
+                return;
             }
             if (string.IsNullOrWhiteSpace(adSoyad) || !adSoyad.All(c => char.IsLetter(c) || char.IsWhiteSpace(c)))
             {
                 MessageBox.Show("Hasta Ad Soyad boş olamaz ve sadece harflerden oluşmalıdır.", "Geçersiz Ad Soyad", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtHastaAdSoyad.Focus(); return;
+                txtHastaAdSoyad.Focus();
+                return;
             }
             if (cmbOda.SelectedIndex == -1 || cmbYatak.SelectedIndex == -1 || cmbDoktor.SelectedIndex == -1)
             {
@@ -349,53 +337,84 @@ namespace HastaneYonetimSistemi.Modules
                 return;
             }
 
-            string odaNo = yatakRow["Oda No"].ToString()!;
-            string yatakNo = yatakRow["Yatak No"].ToString()!;
-            string odaTipi = yatakRow["Oda Tipi"].ToString()!;
-            string girisTarihi = dtpGirisTarihi.Value.ToString("yyyy-MM-dd");
-            string cikisTarihi = dtpCikisTarihi.Checked ? dtpCikisTarihi.Value.ToString("yyyy-MM-dd") : "";
+            object? hastaObj = DbHelper.TekDegerAl(
+                "SELECT h.hasta_id FROM hastalar h JOIN kisiler k ON h.hasta_id = k.kisi_id WHERE k.tc_kimlik = @tc;",
+                new NpgsqlParameter("@tc", tc));
+            if (hastaObj == null || hastaObj == DBNull.Value)
+            {
+                MessageBox.Show("Bu TC kimlik numarasına ait kayıtlı hasta bulunamadı! Önce Hasta Kabul Kayıt ekranından hasta kaydı oluşturun.", "Hasta Bulunamadı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            int hastaId = Convert.ToInt32(hastaObj);
+
+            // Aynı hastanın çıkış tarihi girilmemiş aktif başka bir yatışı varsa engelle
+            string aktifKontrolSql = seciliYatisId == -1
+                ? "SELECT COUNT(*) FROM yatis_kayitlari WHERE hasta_id = @hId AND cikis_tarihi IS NULL;"
+                : "SELECT COUNT(*) FROM yatis_kayitlari WHERE hasta_id = @hId AND cikis_tarihi IS NULL AND yatis_id <> @yatisId;";
+
+            var aktifParametreler = seciliYatisId == -1
+                ? new[] { new NpgsqlParameter("@hId", hastaId) }
+                : new[] { new NpgsqlParameter("@hId", hastaId), new NpgsqlParameter("@yatisId", seciliYatisId) };
+
+            object? aktifSayiObj = DbHelper.TekDegerAl(aktifKontrolSql, aktifParametreler);
+            int aktifSayi = (aktifSayiObj == null || aktifSayiObj == DBNull.Value) ? 0 : Convert.ToInt32(aktifSayiObj);
+            if (aktifYatis && aktifSayi > 0)
+            {
+                MessageBox.Show("Bu hastanın zaten aktif (taburcu edilmemiş) bir yatış kaydı bulunuyor.", "Aktif Yatış Mevcut", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            object? doktorObj = DbHelper.TekDegerAl(
+                "SELECT d.doktor_id FROM doktorlar d JOIN kisiler k ON d.doktor_id = k.kisi_id WHERE (d.unvan || ' ' || k.ad || ' ' || k.soyad) = @ad;",
+                new NpgsqlParameter("@ad", cmbDoktor.Text));
+            if (doktorObj == null || doktorObj == DBNull.Value)
+            {
+                MessageBox.Show("Seçilen sorumlu doktor veritabanında bulunamadı!", "Doktor Bulunamadı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            int doktorId = Convert.ToInt32(doktorObj);
+
+            object cikisVal = dtpCikisTarihi.Checked ? dtpCikisTarihi.Value.Date : (object)DBNull.Value;
 
             if (seciliYatisId == -1)
             {
-                // TODO [SQL - INSERT]:
-                // INSERT INTO yatis_kayitlari (hasta_id, yatak_id, sorumlu_doktor_id, giris_tarihi, cikis_tarihi)
-                // VALUES (@hastaId, @yatakId, @sorumluDoktorId, @girisTarihi, @cikisTarihi);
-                // TODO [SQL - TRIGGER]: Yeni yatış eklendiğinde yataklar.dolu_mu = TRUE yapan trigger çalışır.
-                int yeniId = dtYatislar.Rows.Count > 0 ? Convert.ToInt32(dtYatislar.Compute("MAX(yatis_id)", "")) + 1 : 1;
-                dtYatislar.Rows.Add(yeniId, secilenYatakId, tc, adSoyad, odaNo, yatakNo, odaTipi, cmbDoktor.Text, girisTarihi, cikisTarihi);
+                DbHelper.KomutCalistir(
+                    @"INSERT INTO yatis_kayitlari (hasta_id, yatak_id, sorumlu_doktor_id, giris_tarihi, cikis_tarihi)
+                      VALUES (@hId, @yId, @dId, @giris, @cikis);",
+                    new NpgsqlParameter("@hId", hastaId),
+                    new NpgsqlParameter("@yId", secilenYatakId),
+                    new NpgsqlParameter("@dId", doktorId),
+                    new NpgsqlParameter("@giris", dtpGirisTarihi.Value.Date),
+                    new NpgsqlParameter("@cikis", cikisVal));
             }
             else
             {
-                // TODO [SQL - UPDATE]:
-                // UPDATE yatis_kayitlari
-                // SET yatak_id = @yatakId, sorumlu_doktor_id = @sorumluDoktorId,
-                //     giris_tarihi = @girisTarihi, cikis_tarihi = @cikisTarihi
-                // WHERE yatis_id = @seciliYatisId;
-                // TODO [SQL - TRIGGER]: cikis_tarihi girildiğinde (taburcu) yataklar.dolu_mu = FALSE yapan trigger çalışır.
                 if (eskiYatakId != -1 && eskiYatakId != secilenYatakId)
-                    YatakDurumuGuncelle(eskiYatakId, false);
-
-                foreach (DataRow row in dtYatislar.Rows)
                 {
-                    if ((int)row["yatis_id"] == seciliYatisId)
-                    {
-                        row["yatak_id"] = secilenYatakId;
-                        row["Hasta TC"] = tc;
-                        row["Hasta Ad Soyad"] = adSoyad;
-                        row["Oda No"] = odaNo;
-                        row["Yatak No"] = yatakNo;
-                        row["Oda Tipi"] = odaTipi;
-                        row["Sorumlu Doktor"] = cmbDoktor.Text;
-                        row["Giriş Tarihi"] = girisTarihi;
-                        row["Çıkış Tarihi"] = cikisTarihi;
-                        break;
-                    }
+                    DbHelper.KomutCalistir(
+                        "UPDATE yataklar SET dolu_mu = FALSE WHERE yatak_id = @id;",
+                        new NpgsqlParameter("@id", eskiYatakId));
                 }
+
+                DbHelper.KomutCalistir(
+                    @"UPDATE yatis_kayitlari
+                      SET hasta_id = @hId, yatak_id = @yId, sorumlu_doktor_id = @dId,
+                          giris_tarihi = @giris, cikis_tarihi = @cikis
+                      WHERE yatis_id = @id;",
+                    new NpgsqlParameter("@hId", hastaId),
+                    new NpgsqlParameter("@yId", secilenYatakId),
+                    new NpgsqlParameter("@dId", doktorId),
+                    new NpgsqlParameter("@giris", dtpGirisTarihi.Value.Date),
+                    new NpgsqlParameter("@cikis", cikisVal),
+                    new NpgsqlParameter("@id", seciliYatisId));
             }
 
-            // Trigger simülasyonu: Çıkış tarihi boşsa yatak DOLU, doluysa (taburcu) yatak BOŞ olur
-            YatakDurumuGuncelle(secilenYatakId, aktifYatis);
-            YenileGridler();
+            DbHelper.KomutCalistir(
+                "UPDATE yataklar SET dolu_mu = @dolu WHERE yatak_id = @yId;",
+                new NpgsqlParameter("@dolu", aktifYatis),
+                new NpgsqlParameter("@yId", secilenYatakId));
+
+            VerileriYukle();
             FormuTemizle();
         }
 
@@ -405,34 +424,19 @@ namespace HastaneYonetimSistemi.Modules
             if (MessageBox.Show("Seçili yatış kaydı silinecek. Onaylıyor musunuz?", "Silme Onayı",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
-            // TODO [SQL - DELETE]:
-            // DELETE FROM yatis_kayitlari WHERE yatis_id = @seciliYatisId;
-            foreach (DataRow row in dtYatislar.Rows)
-            {
-                if ((int)row["yatis_id"] == seciliYatisId)
-                {
-                    int yId = (int)row["yatak_id"];
-                    dtYatislar.Rows.Remove(row);
-                    YatakDurumuGuncelle(yId, false);
-                    break;
-                }
-            }
-            YenileGridler();
-            FormuTemizle();
-        }
+            DbHelper.KomutCalistir(
+                "DELETE FROM yatis_kayitlari WHERE yatis_id = @id;",
+                new NpgsqlParameter("@id", seciliYatisId));
 
-        private void YatakDurumuGuncelle(int yatakId, bool doluMu)
-        {
-            // TODO [SQL - UPDATE / TRIGGER]: UPDATE yataklar SET dolu_mu = @doluMu WHERE yatak_id = @yatakId;
-            foreach (DataRow r in dtYataklar.Rows)
+            if (eskiYatakId != -1)
             {
-                if ((int)r["yatak_id"] == yatakId)
-                {
-                    r["dolu_mu"] = doluMu;
-                    r["Durum"] = doluMu ? "Dolu" : "Boş";
-                    break;
-                }
+                DbHelper.KomutCalistir(
+                    "UPDATE yataklar SET dolu_mu = FALSE WHERE yatak_id = @yId;",
+                    new NpgsqlParameter("@yId", eskiYatakId));
             }
+
+            VerileriYukle();
+            FormuTemizle();
         }
 
         private void FormuTemizle()
@@ -453,6 +457,17 @@ namespace HastaneYonetimSistemi.Modules
         // =========================================================================
         // 4. YARDIMCI METOTLAR
         // =========================================================================
+        private static void TemizleHarfGirdisi(TextBox txt)
+        {
+            string temiz = new string(txt.Text.Where(char.IsDigit).ToArray());
+            if (txt.Text != temiz)
+            {
+                int pos = txt.SelectionStart;
+                txt.Text = temiz;
+                txt.SelectionStart = Math.Min(pos, txt.Text.Length);
+            }
+        }
+
         private static int ParseYatakId(string text)
         {
             int start = text.LastIndexOf("[ID:", StringComparison.Ordinal);
@@ -471,22 +486,22 @@ namespace HastaneYonetimSistemi.Modules
             if (!char.IsControl(e.KeyChar) && !char.IsLetter(e.KeyChar) && !char.IsWhiteSpace(e.KeyChar)) e.Handled = true;
         }
 
-        private TextBox AddFormField(Panel parent, string label, ref int y)
+        private TextBox AddFormField(Panel parent, string label, int width, ref int y)
         {
-            parent.Controls.Add(MakeLabel(label, 20, y));
-            var txt = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 270, Location = new Point(20, y + 20) };
+            parent.Controls.Add(MakeLabel(label, 12, y));
+            var txt = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = width, Location = new Point(12, y + 20) };
             parent.Controls.Add(txt);
-            y += 54;
+            y += 56;
             return txt;
         }
 
-        private ComboBox AddComboField(Panel parent, string label, string[] items, ref int y)
+        private ComboBox AddComboField(Panel parent, string label, string[] items, int width, ref int y)
         {
-            parent.Controls.Add(MakeLabel(label, 20, y));
-            var cmb = new ComboBox { Font = new Font("Segoe UI", 10.5f), Width = 270, Location = new Point(20, y + 20), DropDownStyle = ComboBoxStyle.DropDownList };
+            parent.Controls.Add(MakeLabel(label, 12, y));
+            var cmb = new ComboBox { Font = new Font("Segoe UI", 10.5f), Width = width, Location = new Point(12, y + 20), DropDownStyle = ComboBoxStyle.DropDownList };
             cmb.Items.AddRange(items);
             parent.Controls.Add(cmb);
-            y += 54;
+            y += 56;
             return cmb;
         }
 
@@ -495,7 +510,16 @@ namespace HastaneYonetimSistemi.Modules
 
         private static Button CreateActionButton(string text, Color bg, int w, int h)
         {
-            var btn = new Button { Text = text, BackColor = bg, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), Size = new Size(w, h), Cursor = Cursors.Hand };
+            var btn = new Button
+            {
+                Text = text,
+                BackColor = bg,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Size = new Size(w, h),
+                Cursor = Cursors.Hand
+            };
             btn.FlatAppearance.BorderSize = 0;
             return btn;
         }
@@ -504,10 +528,17 @@ namespace HastaneYonetimSistemi.Modules
         {
             var dgv = new DataGridView
             {
-                Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.FixedSingle,
-                SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false,
-                ReadOnly = true, AllowUserToAddRows = false, RowHeadersVisible = false,
-                EnableHeadersVisualStyles = false, Font = new Font("Segoe UI", 9.5f), RowTemplate = { Height = 32 }
+                Dock = DockStyle.Fill,
+                BackgroundColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                MultiSelect = false,
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                RowHeadersVisible = false,
+                EnableHeadersVisualStyles = false,
+                Font = new Font("Segoe UI", 9.5f),
+                RowTemplate = { Height = 32 }
             };
             dgv.ColumnHeadersDefaultCellStyle.BackColor = ThemeColors.SidebarBg;
             dgv.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
