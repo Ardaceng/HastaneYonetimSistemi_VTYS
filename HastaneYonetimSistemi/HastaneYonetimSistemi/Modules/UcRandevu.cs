@@ -120,6 +120,14 @@ namespace HastaneYonetimSistemi.Modules
             txtHastaTc = AddFormField(pnlForm, "Hasta TC Kimlik No (11 Hane)", ref y);
             txtHastaTc.MaxLength = 11;
             txtHastaTc.KeyPress += SadeceRakam_KeyPress;
+            txtHastaTc.TextChanged += (s, e) =>
+            {
+                if (txtHastaTc.Text.Length == 11)
+                {
+                    string? ad = DbHelper.HastaAdSoyadGetir(txtHastaTc.Text);
+                    if (!string.IsNullOrEmpty(ad)) txtHastaAdSoyad.Text = ad;
+                }
+            };
 
             txtHastaAdSoyad = AddFormField(pnlForm, "Hasta Ad Soyad", ref y);
             txtHastaAdSoyad.KeyPress += SadeceHarf_KeyPress;
@@ -127,6 +135,21 @@ namespace HastaneYonetimSistemi.Modules
             // Poliklinik ve Doktor listeleri ComboBoxlariYukle() ile doğrudan PostgreSQL'den canlı çekilir
             cmbPoliklinik = AddComboField(pnlForm, "Poliklinik", Array.Empty<string>(), ref y);
             cmbDoktor = AddComboField(pnlForm, "Doktor", Array.Empty<string>(), ref y);
+            cmbDoktor.SelectedIndexChanged += (s, e) =>
+            {
+                if (cmbDoktor.SelectedIndex < 0) return;
+                object? polObj = DbHelper.TekDegerAl(
+                    @"SELECT p.poliklinik_adi FROM doktorlar d
+                      JOIN kisiler k ON d.doktor_id = k.kisi_id
+                      LEFT JOIN poliklinikler p ON d.poliklinik_id = p.poliklinik_id
+                      WHERE (d.unvan || ' ' || k.ad || ' ' || k.soyad) = @ad;",
+                    new NpgsqlParameter("@ad", cmbDoktor.Text));
+                if (polObj != null && polObj != DBNull.Value)
+                {
+                    int pIdx = cmbPoliklinik.FindStringExact(polObj.ToString());
+                    if (pIdx >= 0) cmbPoliklinik.SelectedIndex = pIdx;
+                }
+            };
 
             // Randevu Tarihi Seçici
             var lblTarih = new Label { Text = "Randevu Tarihi", Font = new Font("Segoe UI", 9.5f), ForeColor = ThemeColors.TextDark, AutoSize = true, Location = new Point(20, y) };
@@ -264,13 +287,13 @@ namespace HastaneYonetimSistemi.Modules
         // TC Kimlik numarasına göre randevu arama
         private void BtnSorgula_Click(object sender, EventArgs e)
         {
-            string filtre = txtAra.Text.Trim();
+            string filtre = txtAra.Text.Trim().Replace("'", "''");
 
             // TODO [SQL - SELECT WHERE]: Veritabanında TC ile randevu aramak için:
             // SELECT ... FROM randevular r JOIN kisiler k ON r.hasta_id = k.kisi_id
             // WHERE k.tc_kimlik LIKE @filtre;
 
-            dtRandevular.DefaultView.RowFilter = string.IsNullOrEmpty(filtre) ? "" : $"[Hasta TC] LIKE '%{filtre}%'";
+            dtRandevular.DefaultView.RowFilter = string.IsNullOrEmpty(filtre) ? "" : $"[Hasta TC] LIKE '%{filtre}%' OR [Hasta Ad Soyad] LIKE '%{filtre}%'";
         }
 
         // Yeni randevu kaydetme veya seçili randevuyu güncelleme
@@ -346,33 +369,40 @@ namespace HastaneYonetimSistemi.Modules
             }
 
             // 4) Ekle veya Güncelle
-            if (seciliId == -1)
+            try
             {
-                DbHelper.KomutCalistir(
-                    @"INSERT INTO randevular (hasta_id, doktor_id, randevu_tarihi, randevu_saati, durum)
-          VALUES (@hId, @dId, @tarih, @saat, @durum);",
-                    new NpgsqlParameter("@hId", hastaId),
-                    new NpgsqlParameter("@dId", doktorId),
-                    new NpgsqlParameter("@tarih", tarihVal),
-                    new NpgsqlParameter("@saat", saatVal),
-                    new NpgsqlParameter("@durum", cmbDurum.Text));
-            }
-            else
-            {
-                DbHelper.KomutCalistir(
-                    @"UPDATE randevular
-          SET hasta_id=@hId, doktor_id=@dId, randevu_tarihi=@tarih, randevu_saati=@saat, durum=@durum
-          WHERE randevu_id=@id;",
-                    new NpgsqlParameter("@hId", hastaId),
-                    new NpgsqlParameter("@dId", doktorId),
-                    new NpgsqlParameter("@tarih", tarihVal),
-                    new NpgsqlParameter("@saat", saatVal),
-                    new NpgsqlParameter("@durum", cmbDurum.Text),
-                    new NpgsqlParameter("@id", seciliId));
-            }
+                if (seciliId == -1)
+                {
+                    DbHelper.KomutCalistir(
+                        @"INSERT INTO randevular (hasta_id, doktor_id, randevu_tarihi, randevu_saati, durum)
+              VALUES (@hId, @dId, @tarih, @saat, @durum);",
+                        new NpgsqlParameter("@hId", hastaId),
+                        new NpgsqlParameter("@dId", doktorId),
+                        new NpgsqlParameter("@tarih", tarihVal),
+                        new NpgsqlParameter("@saat", saatVal),
+                        new NpgsqlParameter("@durum", cmbDurum.Text));
+                }
+                else
+                {
+                    DbHelper.KomutCalistir(
+                        @"UPDATE randevular
+              SET hasta_id=@hId, doktor_id=@dId, randevu_tarihi=@tarih, randevu_saati=@saat, durum=@durum
+              WHERE randevu_id=@id;",
+                        new NpgsqlParameter("@hId", hastaId),
+                        new NpgsqlParameter("@dId", doktorId),
+                        new NpgsqlParameter("@tarih", tarihVal),
+                        new NpgsqlParameter("@saat", saatVal),
+                        new NpgsqlParameter("@durum", cmbDurum.Text),
+                        new NpgsqlParameter("@id", seciliId));
+                }
 
-            RandevulariYukle();
-            FormuTemizle();
+                RandevulariYukle();
+                FormuTemizle();
+            }
+            catch (PostgresException ex)
+            {
+                MessageBox.Show($"Veritabanı hatası: {ex.MessageText}", "Kayıt Hatası", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         // Seçili randevuyu silme

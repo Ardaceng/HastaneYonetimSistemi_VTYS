@@ -1,7 +1,5 @@
 using HastaneYonetimSistemi.Helpers;
 using HastaneYonetimSistemi.Modules;
-using HastaneYonetimSistemi.Helpers;
-using HastaneYonetimSistemi.Modules;
 using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -100,6 +98,7 @@ namespace HastaneYonetimSistemi
 
             // Menü Butonları (Dock.Top ters sırada eklenir)
             string[] menuItems = {
+                "Poliklinik & Personel",
                 "Vezne & Faturalandırma",
                 "Yatan Hasta & Oda",
                 "Doktor Muayene",
@@ -187,22 +186,26 @@ namespace HastaneYonetimSistemi
             if (moduleName == "Hasta Kabul & Kayıt")
                 LoadModule(new UcHastaKabul());
             else if (moduleName == "Randevu İşlemleri")
-                LoadModule(new UcSekmeli(
-                    ("Randevular", new UcRandevu()),
-                    ("Doktor Nöbetleri", Tanimlar.Nobet()),
-                    ("Poliklinikler", Tanimlar.Poliklinik()),
-                    ("Doktorlar", Tanimlar.Doktor())));
+                LoadModule(new UcRandevu());
             else if (moduleName == "Doktor Muayene")
                 LoadModule(new UcSekmeli(
                     ("Muayene", new UcDoktorMuayene()),
                     ("İlaç Tanımları", Tanimlar.Ilac())));
             else if (moduleName == "Yatan Hasta & Oda")
                 LoadModule(new UcSekmeli(
-                    ("Yatış Kayıtları & Oda Yönetimi", new UcYatanHastaOda())));
+                    ("Yatış Kayıtları & Oda Yönetimi", new UcYatanHastaOda()),
+                    ("Oda Tanımları", Tanimlar.Oda()),
+                    ("Yatak Tanımları", Tanimlar.Yatak())));
             else if (moduleName == "Vezne & Faturalandırma")
                 LoadModule(new UcSekmeli(
                     ("Fatura İşlemleri", new UcVezneFatura()),
                     ("Fiyat Tarifesi", Tanimlar.FiyatTarifesi())));
+            else if (moduleName == "Poliklinik & Personel")
+                LoadModule(new UcSekmeli(
+                    ("Poliklinikler", Tanimlar.Poliklinik()),
+                    ("Doktorlar", Tanimlar.Doktor()),
+                    ("Diğer Personeller", Tanimlar.Personel()),
+                    ("Doktor Nöbetleri", Tanimlar.Nobet())));
             else
                 LoadPlaceholder(moduleName);
         }

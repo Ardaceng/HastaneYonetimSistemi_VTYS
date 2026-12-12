@@ -75,19 +75,20 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION trg_fn_yatak_doluluk()
 RETURNS TRIGGER AS $$
 BEGIN
-    IF (TG_OP = 'INSERT') THEN
-        -- Çıkış tarihi boşsa yatak DOLU, doluysa BOŞ
-        UPDATE yataklar SET dolu_mu = (NEW.cikis_tarihi IS NULL) WHERE yatak_id = NEW.yatak_id;
-        RETURN NEW;
-    ELSIF (TG_OP = 'UPDATE') THEN
-        -- Yatak değiştiyse eski yatağı boşalt
-        IF (OLD.yatak_id <> NEW.yatak_id) THEN
-            UPDATE yataklar SET dolu_mu = FALSE WHERE yatak_id = OLD.yatak_id;
+    IF (TG_OP = 'INSERT' OR TG_OP = 'UPDATE') THEN
+        IF (TG_OP = 'UPDATE' AND OLD.yatak_id <> NEW.yatak_id) THEN
+            UPDATE yataklar y
+            SET dolu_mu = EXISTS (SELECT 1 FROM yatis_kayitlari yk WHERE yk.yatak_id = y.yatak_id AND yk.cikis_tarihi IS NULL)
+            WHERE y.yatak_id = OLD.yatak_id;
         END IF;
-        UPDATE yataklar SET dolu_mu = (NEW.cikis_tarihi IS NULL) WHERE yatak_id = NEW.yatak_id;
+        UPDATE yataklar y
+        SET dolu_mu = EXISTS (SELECT 1 FROM yatis_kayitlari yk WHERE yk.yatak_id = y.yatak_id AND yk.cikis_tarihi IS NULL)
+        WHERE y.yatak_id = NEW.yatak_id;
         RETURN NEW;
     ELSIF (TG_OP = 'DELETE') THEN
-        UPDATE yataklar SET dolu_mu = FALSE WHERE yatak_id = OLD.yatak_id;
+        UPDATE yataklar y
+        SET dolu_mu = EXISTS (SELECT 1 FROM yatis_kayitlari yk WHERE yk.yatak_id = y.yatak_id AND yk.cikis_tarihi IS NULL)
+        WHERE y.yatak_id = OLD.yatak_id;
         RETURN OLD;
     END IF;
     RETURN NULL;

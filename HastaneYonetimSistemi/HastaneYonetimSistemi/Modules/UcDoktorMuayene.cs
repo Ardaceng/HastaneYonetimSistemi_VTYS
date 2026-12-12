@@ -512,11 +512,13 @@ namespace HastaneYonetimSistemi.Modules
         private void YukleReceteIlaclari(int muayeneId)
         {
             var dtRec = DbHelper.SorguCalistir(
-                "SELECT barkod_no, gecerlilik_suresi FROM receteler WHERE muayene_id = @mId;",
+                "SELECT barkod_no, TO_CHAR(yazilma_tarihi, 'YYYY-MM-DD') AS yazilma_tarihi, gecerlilik_suresi FROM receteler WHERE muayene_id = @mId;",
                 new NpgsqlParameter("@mId", muayeneId));
             if (dtRec.Rows.Count > 0)
             {
-                lblBarkod.Text = dtRec.Rows[0]["barkod_no"]?.ToString() ?? "";
+                string barkod = dtRec.Rows[0]["barkod_no"]?.ToString() ?? "";
+                string yTarih = dtRec.Rows[0]["yazilma_tarihi"]?.ToString() ?? "";
+                lblBarkod.Text = $"{barkod} ({yTarih})";
                 txtGecerlilikSuresi.Text = dtRec.Rows[0]["gecerlilik_suresi"]?.ToString() ?? "";
             }
             else
@@ -601,11 +603,12 @@ namespace HastaneYonetimSistemi.Modules
                     new NpgsqlParameter("@rId", randevuIdYeni));
 
                 int gecSure = int.TryParse(txtGecerlilikSuresi.Text.Trim(), out int gs) && gs > 0 ? gs : 7;
+                string barkodTemiz = lblBarkod.Text.Split(' ')[0].Trim();
                 DbHelper.KomutCalistir(
                     @"INSERT INTO receteler (muayene_id, barkod_no, yazilma_tarihi, gecerlilik_suresi)
                       VALUES (@mId, @barkod, CURRENT_DATE, @sure);",
                     new NpgsqlParameter("@mId", yeniMuayeneId),
-                    new NpgsqlParameter("@barkod", lblBarkod.Text),
+                    new NpgsqlParameter("@barkod", barkodTemiz),
                     new NpgsqlParameter("@sure", gecSure));
 
                 VerileriYukle();
@@ -645,20 +648,28 @@ namespace HastaneYonetimSistemi.Modules
 
             int rId = seciliRandevuId;
 
-            // ON DELETE CASCADE sayesinde reçete, reçete ilaçları ve tahliller de otomatik silinir
-            DbHelper.KomutCalistir("DELETE FROM muayeneler WHERE muayene_id = @id;",
-                new NpgsqlParameter("@id", seciliMuayeneId));
-
-            // Muayene silinince randevuyu tekrar 'Bekliyor' durumuna döndür
-            if (rId > 0)
+            try
             {
-                DbHelper.KomutCalistir("UPDATE randevular SET durum = 'Bekliyor' WHERE randevu_id = @rId;",
-                    new NpgsqlParameter("@rId", rId));
-            }
+                // ON DELETE CASCADE sayesinde reçete, reçete ilaçları ve tahliller de otomatik silinir
+                DbHelper.KomutCalistir("DELETE FROM muayeneler WHERE muayene_id = @id;",
+                    new NpgsqlParameter("@id", seciliMuayeneId));
 
-            VerileriYukle();
-            MessageBox.Show("Muayene silindi ve randevu tekrar 'Bekliyor' durumuna alındı.", "Silindi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            FormuTemizle();
+                // Muayene silinince randevuyu tekrar 'Bekliyor' durumuna döndür
+                if (rId > 0)
+                {
+                    DbHelper.KomutCalistir("UPDATE randevular SET durum = 'Bekliyor' WHERE randevu_id = @rId;",
+                        new NpgsqlParameter("@rId", rId));
+                }
+
+                VerileriYukle();
+                MessageBox.Show("Muayene silindi ve randevu tekrar 'Bekliyor' durumuna alındı.", "Silindi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                FormuTemizle();
+            }
+            catch (PostgresException ex) when (ex.SqlState == "23503")
+            {
+                MessageBox.Show("Bu muayeneye bağlı korunmalı kayıtlar (fatura vb.) bulunduğu için silinemez!",
+                    "İlişkili Kayıt Koruması", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         // =========================================================================
@@ -697,6 +708,7 @@ namespace HastaneYonetimSistemi.Modules
 
             int gecSure = int.TryParse(txtGecerlilikSuresi.Text.Trim(), out int gs) && gs > 0 ? gs : 7;
             int receteId;
+            string barkodTemiz = lblBarkod.Text.Split(' ')[0].Trim();
             if (recObj != null && recObj != DBNull.Value)
             {
                 receteId = Convert.ToInt32(recObj);
@@ -710,7 +722,7 @@ namespace HastaneYonetimSistemi.Modules
                     @"INSERT INTO receteler (muayene_id, barkod_no, yazilma_tarihi, gecerlilik_suresi)
                       VALUES (@mId, @barkod, CURRENT_DATE, @sure) RETURNING recete_id;",
                     new NpgsqlParameter("@mId", seciliMuayeneId),
-                    new NpgsqlParameter("@barkod", lblBarkod.Text),
+                    new NpgsqlParameter("@barkod", barkodTemiz),
                     new NpgsqlParameter("@sure", gecSure)));
             }
 
@@ -754,31 +766,41 @@ namespace HastaneYonetimSistemi.Modules
             string referans = txtReferansAraligi.Text.Trim();
             string durum = cmbTahlilDurum.Text;
 
+            // Seçilen tahlil türüne göre hizmet_tarifeleri'nden tarife_id eşleştir
+            object? tarifeObj = DbHelper.TekDegerAl(
+                @"SELECT tarife_id FROM hizmet_tarifeleri
+                  WHERE kategori = 'Tahlil / Görüntüleme' AND hizmet_adi ILIKE @ad
+                  LIMIT 1;",
+                new NpgsqlParameter("@ad", tur + "%"));
+            object tarifeVal = tarifeObj ?? DBNull.Value;
+
             if (seciliTahlilId != -1)
             {
                 DbHelper.KomutCalistir(
                     @"UPDATE tahlil_sonuclari
                       SET tahlil_turu=@tur, istek_tarihi=@tarih, sonuc_degeri=@sonuc,
-                          referans_araligi=@ref, durum=@durum
+                          referans_araligi=@ref, durum=@durum, tarife_id=@tId
                       WHERE tahlil_id=@id;",
                     new NpgsqlParameter("@tur", tur),
                     new NpgsqlParameter("@tarih", istekTarihi),
                     new NpgsqlParameter("@sonuc", string.IsNullOrEmpty(sonuc) ? (object)DBNull.Value : sonuc),
                     new NpgsqlParameter("@ref", referans),
                     new NpgsqlParameter("@durum", durum),
+                    new NpgsqlParameter("@tId", tarifeVal),
                     new NpgsqlParameter("@id", seciliTahlilId));
             }
             else
             {
                 DbHelper.KomutCalistir(
-                    @"INSERT INTO tahlil_sonuclari (muayene_id, tahlil_turu, istek_tarihi, sonuc_degeri, referans_araligi, durum)
-                      VALUES (@mId, @tur, @tarih, @sonuc, @ref, @durum);",
+                    @"INSERT INTO tahlil_sonuclari (muayene_id, tahlil_turu, istek_tarihi, sonuc_degeri, referans_araligi, durum, tarife_id)
+                      VALUES (@mId, @tur, @tarih, @sonuc, @ref, @durum, @tId);",
                     new NpgsqlParameter("@mId", seciliMuayeneId),
                     new NpgsqlParameter("@tur", tur),
                     new NpgsqlParameter("@tarih", istekTarihi),
                     new NpgsqlParameter("@sonuc", string.IsNullOrEmpty(sonuc) ? (object)DBNull.Value : sonuc),
                     new NpgsqlParameter("@ref", referans),
-                    new NpgsqlParameter("@durum", durum));
+                    new NpgsqlParameter("@durum", durum),
+                    new NpgsqlParameter("@tId", tarifeVal));
             }
 
             YukleTahliller(seciliMuayeneId);

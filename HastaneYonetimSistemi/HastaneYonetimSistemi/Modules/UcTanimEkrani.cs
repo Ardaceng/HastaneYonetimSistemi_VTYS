@@ -107,7 +107,7 @@ namespace HastaneYonetimSistemi.Modules
             txtAra = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = 220, Location = new Point(40, 11) };
             var btnAra = Btn("Sorgula", ThemeColors.DarkButton, 100, 30); btnAra.Location = new Point(270, 10);
             btnAra.Click += (s, e) => Ara();
-            var btnYeni = Btn("Yeni / Temizle", ThemeColors.MenuHoverBg, 115, 30); btnYeni.Location = new Point(380, 10);
+            var btnYeni = Btn("Yeni / Temizle", ThemeColors.MenuHoverBg, 135, 30); btnYeni.Location = new Point(380, 10);
             btnYeni.Click += (s, e) => { txtAra.Clear(); dt.DefaultView.RowFilter = ""; FormuTemizle(); };
             pnlSearch.Controls.AddRange(new Control[] { txtAra, btnAra, btnYeni });
 
@@ -291,7 +291,17 @@ namespace HastaneYonetimSistemi.Modules
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
             {
-                MessageBox.Show("Bu kayıt (TC Kimlik, Barkod, Sicil No, Diploma No veya Ad) sistemde zaten mevcut!",
+                string hangiAlan = ex.ConstraintName switch
+                {
+                    "kisiler_tc_kimlik_key" => "TC Kimlik Numarası",
+                    "personeller_sicil_no_key" => "Sicil Numarası",
+                    "doktorlar_diploma_no_key" => "Diploma Numarası",
+                    "poliklinikler_poliklinik_adi_key" => "Poliklinik Adı",
+                    "ilaclar_barkod_key" => "İlaç Barkodu",
+                    "odalar_oda_numarasi_key" => "Oda Numarası",
+                    _ => "kayıt bilgisi (TC Kimlik, Sicil No, Diploma No, Barkod veya Ad)"
+                };
+                MessageBox.Show($"Girilen {hangiAlan} sistemde zaten mevcut! Lütfen kontrol ediniz.",
                     "Mükerrer Kayıt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             catch (Exception ex)

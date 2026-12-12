@@ -14,10 +14,11 @@ namespace HastaneYonetimSistemi.Modules
     // Kullanılan Tablo:
     //   faturalar (fatura_id, hasta_id, muayene_id [Nullable], yatis_id [Nullable],
     //              toplam_tutar, odeme_durumu, fatura_tarihi)
-    // Fatura dökümü muayeneler, tahlil_sonuclari, recete_ilaclari, yatis_kayitlari
-    // ve odalar tablolarından JOIN ile okunur.
+    // Fatura dökümü ve otomatik fiyat hesaplaması: muayeneler, poliklinikler,
+    // tahlil_sonuclari, recete_ilaclari, ilaclar, yatis_kayitlari, odalar ve
+    // hizmet_tarifeleri tablolarından JOIN ile canlı çekilir.
     // =========================================================================
-    public class UcVezneFatura : UserControl
+    public class UcVezneFatura : UserControl, ISekmeYenilenebilir
     {
         private const decimal MaxFaturaTutari = 1_000_000m;
 
@@ -44,6 +45,20 @@ namespace HastaneYonetimSistemi.Modules
 
             BuildUI();
             FaturalariYukle();
+
+            // Açılışta ilk faturanın dökümünü otomatik yükle
+            this.HandleCreated += (s, e) =>
+            {
+                if (dgvFaturalar.Rows.Count > 0)
+                    DgvFaturalar_CellClick(dgvFaturalar, new DataGridViewCellEventArgs(0, 0));
+            };
+        }
+
+        public void SekmeSecildi()
+        {
+            FaturalariYukle();
+            if (dgvFaturalar.Rows.Count > 0)
+                DgvFaturalar_CellClick(dgvFaturalar, new DataGridViewCellEventArgs(0, 0));
         }
 
         // =========================================================================
@@ -117,7 +132,15 @@ namespace HastaneYonetimSistemi.Modules
             txtHastaTc = AddFormField(pnlForm, "Hasta TC Kimlik No (11 Hane)", fieldWidth, ref y);
             txtHastaTc.MaxLength = 11;
             txtHastaTc.KeyPress += SadeceRakam_KeyPress;
-            txtHastaTc.TextChanged += (s, e) => TemizleRakamOlmayani(txtHastaTc);
+            txtHastaTc.TextChanged += (s, e) =>
+            {
+                TemizleRakamOlmayani(txtHastaTc);
+                if (txtHastaTc.Text.Length == 11)
+                {
+                    string? ad = DbHelper.HastaAdSoyadGetir(txtHastaTc.Text);
+                    if (!string.IsNullOrEmpty(ad)) txtHastaAdSoyad.Text = ad;
+                }
+            };
 
             txtHastaAdSoyad = AddFormField(pnlForm, "Hasta Ad Soyad", fieldWidth, ref y);
             txtHastaAdSoyad.MaxLength = 80;
@@ -132,6 +155,12 @@ namespace HastaneYonetimSistemi.Modules
             txtYatisId.MaxLength = 10;
             txtYatisId.KeyPress += SadeceRakam_KeyPress;
             txtYatisId.TextChanged += (s, e) => TemizleRakamOlmayani(txtYatisId);
+
+            var btnHesapla = CreateActionButton("Tarifeden Otomatik Hesapla", ThemeColors.DarkButton, fieldWidth, 30);
+            btnHesapla.Location = new Point(12, y);
+            btnHesapla.Click += BtnOtomatikHesapla_Click;
+            pnlForm.Controls.Add(btnHesapla);
+            y += 38;
 
             txtToplamTutar = AddFormField(pnlForm, "Toplam Tutar (₺)", fieldWidth, ref y);
             txtToplamTutar.MaxLength = 12;
@@ -150,7 +179,7 @@ namespace HastaneYonetimSistemi.Modules
                 Value = DateTime.Today
             };
             pnlForm.Controls.Add(dtpFaturaTarihi);
-            y += 60;
+            y += 56;
 
             var btnKaydet = CreateActionButton("Kaydet / Güncelle", ThemeColors.SaveGreen, 162, 38);
             btnKaydet.Location = new Point(12, y);
@@ -241,43 +270,70 @@ namespace HastaneYonetimSistemi.Modules
             lblOzet.Text = $"Ödenen: ₺{odenen:N2}  |  Bekleyen: ₺{bekleyen:N2}";
         }
 
-        private void YukleFaturaDokumu(int faturaId, string muayeneId, string yatisId, string hastaAd, decimal toplamTutar)
+        // Muayene ID ve/veya Yatış ID'den kalemleri ve gerçek birim fiyatlarını (hizmet_tarifeleri + odalar JOIN) çeker.
+        // Teşhis mahremiyeti korunduğu için teshis_aciklamasi gösterilmez; yalnızca poliklinik muayene adı gösterilir.
+        private decimal KalemleriDoldurVeTopla(string muayeneId, string yatisId, string hastaAd)
         {
             dtDetay.Rows.Clear();
-            lblDetayBaslik.Text = $"FATURA DÖKÜMÜ — {hastaAd} (Fatura #{faturaId} | Toplam: ₺{toplamTutar:N2})";
+            decimal hesaplananToplam = 0m;
 
             if (int.TryParse(muayeneId, out int mId))
             {
+                // 1) Poliklinik Muayene Ücreti (poliklinikler -> hizmet_tarifeleri)
                 var dtM = DbHelper.SorguCalistir(@"
-                    SELECT m.teshis_aciklamasi, (d.unvan || ' ' || dk.ad || ' ' || dk.soyad) AS doktor
+                    SELECT COALESCE(p.poliklinik_adi, 'Genel Poliklinik') AS poliklinik,
+                           (d.unvan || ' ' || dk.ad || ' ' || dk.soyad) AS doktor,
+                           COALESCE(ht.birim_fiyat, 500.00) AS ucret
                     FROM muayeneler m
                     JOIN randevular r ON m.randevu_id = r.randevu_id
                     JOIN doktorlar d ON r.doktor_id = d.doktor_id
                     JOIN kisiler dk ON d.doktor_id = dk.kisi_id
+                    LEFT JOIN poliklinikler p ON d.poliklinik_id = p.poliklinik_id
+                    LEFT JOIN hizmet_tarifeleri ht ON p.tarife_id = ht.tarife_id
                     WHERE m.muayene_id = @id;",
                     new NpgsqlParameter("@id", mId));
                 foreach (DataRow r in dtM.Rows)
-                    dtDetay.Rows.Add("Muayene", $"muayeneler (#{mId})", $"{r["teshis_aciklamasi"]} — {r["doktor"]}", DBNull.Value);
+                {
+                    decimal ucret = Convert.ToDecimal(r["ucret"]);
+                    hesaplananToplam += ucret;
+                    dtDetay.Rows.Add("Muayene", $"muayeneler (#{mId})", $"{r["poliklinik"]} Muayenesi — {r["doktor"]}", ucret);
+                }
 
-                var dtT = DbHelper.SorguCalistir(
-                    "SELECT tahlil_turu FROM tahlil_sonuclari WHERE muayene_id = @id;",
+                // 2) Tahlil / Görüntüleme Ücretleri (tahlil_sonuclari -> hizmet_tarifeleri)
+                var dtT = DbHelper.SorguCalistir(@"
+                    SELECT t.tahlil_turu, COALESCE(ht.birim_fiyat, 250.00) AS ucret
+                    FROM tahlil_sonuclari t
+                    LEFT JOIN hizmet_tarifeleri ht ON t.tarife_id = ht.tarife_id
+                    WHERE t.muayene_id = @id;",
                     new NpgsqlParameter("@id", mId));
                 foreach (DataRow r in dtT.Rows)
-                    dtDetay.Rows.Add("Tahlil", "tahlil_sonuclari", r["tahlil_turu"].ToString(), DBNull.Value);
+                {
+                    decimal ucret = Convert.ToDecimal(r["ucret"]);
+                    hesaplananToplam += ucret;
+                    dtDetay.Rows.Add("Tahlil", "tahlil_sonuclari", r["tahlil_turu"].ToString(), ucret);
+                }
 
+                // 3) Reçete İlaç Ücretleri (recete_ilaclari -> ilaclar -> hizmet_tarifeleri)
                 var dtI = DbHelper.SorguCalistir(@"
-                    SELECT i.ilac_adi, ri.kutu_adedi
+                    SELECT i.ilac_adi, ri.kutu_adedi,
+                           (ri.kutu_adedi * COALESCE(ht.birim_fiyat, 75.00)) AS ucret
                     FROM recete_ilaclari ri
                     JOIN receteler rec ON ri.recete_id = rec.recete_id
                     JOIN ilaclar i ON ri.ilac_id = i.ilac_id
+                    LEFT JOIN hizmet_tarifeleri ht ON i.tarife_id = ht.tarife_id
                     WHERE rec.muayene_id = @id;",
                     new NpgsqlParameter("@id", mId));
                 foreach (DataRow r in dtI.Rows)
-                    dtDetay.Rows.Add("Reçete / İlaç", "recete_ilaclari", $"{r["ilac_adi"]} — {r["kutu_adedi"]} Kutu", DBNull.Value);
+                {
+                    decimal ucret = Convert.ToDecimal(r["ucret"]);
+                    hesaplananToplam += ucret;
+                    dtDetay.Rows.Add("Reçete / İlaç", "recete_ilaclari", $"{r["ilac_adi"]} — {r["kutu_adedi"]} Kutu", ucret);
+                }
             }
 
             if (int.TryParse(yatisId, out int yId))
             {
+                // 4) Yatış / Oda Ücreti (yatis_kayitlari -> yataklar -> odalar)
                 var dtY = DbHelper.SorguCalistir(@"
                     SELECT o.oda_numarasi, o.oda_tipi, yt.yatak_numarasi, o.gunluk_ucret,
                            GREATEST(1, COALESCE(yk.cikis_tarihi, CURRENT_DATE) - yk.giris_tarihi) AS gun_sayisi
@@ -290,14 +346,46 @@ namespace HastaneYonetimSistemi.Modules
                 {
                     int gun = Convert.ToInt32(r["gun_sayisi"]);
                     decimal ucret = Convert.ToDecimal(r["gunluk_ucret"]);
+                    decimal araToplam = gun * ucret;
+                    hesaplananToplam += araToplam;
                     dtDetay.Rows.Add("Yatış / Oda", $"yatis_kayitlari (#{yId}) + odalar",
                         $"Oda {r["oda_numarasi"]} / Yatak {r["yatak_numarasi"]} ({r["oda_tipi"]}) — {gun} Gün x ₺{ucret:N2}",
-                        gun * ucret);
+                        araToplam);
                 }
             }
 
+            return hesaplananToplam;
+        }
+
+        private void YukleFaturaDokumu(int faturaId, string muayeneId, string yatisId, string hastaAd, decimal toplamTutar)
+        {
+            lblDetayBaslik.Text = $"FATURA DÖKÜMÜ — {hastaAd} (Fatura #{faturaId} | Toplam: ₺{toplamTutar:N2})";
+            KalemleriDoldurVeTopla(muayeneId, yatisId, hastaAd);
+
             if (dtDetay.Rows.Count == 0)
-                dtDetay.Rows.Add("Genel Hastane Hizmeti", "faturalar", $"{hastaAd} — hizmet bedeli", toplamTutar);
+                dtDetay.Rows.Add("Genel Hastane Hizmeti", "faturalar", $"{hastaAd} — Hastane hizmet bedeli", toplamTutar);
+        }
+
+        // Girilen Muayene ID ve/veya Yatış ID üzerinden veritabanı tarifesine göre tutarı otomatik hesaplar
+        private void BtnOtomatikHesapla_Click(object? sender, EventArgs e)
+        {
+            string muayeneId = txtMuayeneId.Text.Trim();
+            string yatisId = txtYatisId.Text.Trim();
+            if (string.IsNullOrEmpty(muayeneId) && string.IsNullOrEmpty(yatisId))
+            {
+                MessageBox.Show("Otomatik hesaplama için lütfen Muayene ID veya Yatış ID giriniz.", "ID Girilmedi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            decimal toplam = KalemleriDoldurVeTopla(muayeneId, yatisId, txtHastaAdSoyad.Text.Trim());
+            if (toplam <= 0)
+            {
+                MessageBox.Show("Girilen Muayene ID veya Yatış ID'ye ait kayıt bulunamadı.", "Kayıt Yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            txtToplamTutar.Text = toplam.ToString("0.00");
+            lblDetayBaslik.Text = $"ÖN İZLEME DÖKÜMÜ — Hesaplanan Toplam: ₺{toplam:N2}";
         }
 
         // =========================================================================
@@ -346,26 +434,22 @@ namespace HastaneYonetimSistemi.Modules
             if (tc.Length != 11 || !tc.All(char.IsDigit))
             {
                 MessageBox.Show("Hasta TC Kimlik Numarası 11 haneli ve sadece rakam olmalıdır.", "Geçersiz TC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtHastaTc.Focus();
-                return;
+                txtHastaTc.Focus(); return;
             }
             if (string.IsNullOrWhiteSpace(adSoyad) || !adSoyad.All(c => char.IsLetter(c) || char.IsWhiteSpace(c)))
             {
                 MessageBox.Show("Hasta Ad Soyad boş olamaz ve sadece harflerden oluşmalıdır.", "Geçersiz Ad Soyad", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtHastaAdSoyad.Focus();
-                return;
+                txtHastaAdSoyad.Focus(); return;
             }
             if (!decimal.TryParse(tutarText, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal tutar) || tutar <= 0)
             {
-                MessageBox.Show("Lütfen 0'dan büyük geçerli bir Toplam Tutar giriniz.", "Geçersiz Tutar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtToplamTutar.Focus();
-                return;
+                MessageBox.Show("Lütfen 0'dan büyük geçerli bir Toplam Tutar giriniz (veya 'Tarifeden Otomatik Hesapla' butonunu kullanınız).", "Geçersiz Tutar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtToplamTutar.Focus(); return;
             }
             if (tutar > MaxFaturaTutari)
             {
                 MessageBox.Show($"Toplam tutar {MaxFaturaTutari:N2} ₺ sınırını aşamaz.", "Tutar Sınırı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtToplamTutar.Focus();
-                return;
+                txtToplamTutar.Focus(); return;
             }
             if (cmbOdemeDurumu.SelectedIndex == -1)
             {
@@ -384,32 +468,60 @@ namespace HastaneYonetimSistemi.Modules
             }
             int hastaId = Convert.ToInt32(hastaObj);
 
+            // Muayene ID girildiyse: gerçekten var mı ve bu hastaya mı ait?
             if (int.TryParse(muayeneId, out int mId))
             {
+                object? mHastaObj = DbHelper.TekDegerAl(
+                    "SELECT r.hasta_id FROM muayeneler m JOIN randevular r ON m.randevu_id = r.randevu_id WHERE m.muayene_id = @mId;",
+                    new NpgsqlParameter("@mId", mId));
+                if (mHastaObj == null || mHastaObj == DBNull.Value)
+                {
+                    MessageBox.Show($"#{mId} numaralı Muayene kaydı veritabanında bulunamadı!", "Geçersiz Muayene ID", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (Convert.ToInt32(mHastaObj) != hastaId)
+                {
+                    MessageBox.Show($"#{mId} numaralı Muayene bu hastaya ait değil!", "Hasta Uyuşmazlığı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 string mSql = seciliFaturaId == -1
                     ? "SELECT COUNT(*) FROM faturalar WHERE muayene_id = @mId;"
                     : "SELECT COUNT(*) FROM faturalar WHERE muayene_id = @mId AND fatura_id <> @id;";
                 var mParams = seciliFaturaId == -1
                     ? new[] { new NpgsqlParameter("@mId", mId) }
                     : new[] { new NpgsqlParameter("@mId", mId), new NpgsqlParameter("@id", seciliFaturaId) };
-                int mSayi = Convert.ToInt32(DbHelper.TekDegerAl(mSql, mParams) ?? 0);
-                if (mSayi > 0)
+                if (Convert.ToInt32(DbHelper.TekDegerAl(mSql, mParams) ?? 0) > 0)
                 {
                     MessageBox.Show("Bu Muayene ID için zaten fatura kaydı bulunuyor.", "Mükerrer Fatura", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
             }
 
+            // Yatış ID girildiyse: gerçekten var mı ve bu hastaya mı ait?
             if (int.TryParse(yatisId, out int yId))
             {
+                object? yHastaObj = DbHelper.TekDegerAl(
+                    "SELECT hasta_id FROM yatis_kayitlari WHERE yatis_id = @yId;",
+                    new NpgsqlParameter("@yId", yId));
+                if (yHastaObj == null || yHastaObj == DBNull.Value)
+                {
+                    MessageBox.Show($"#{yId} numaralı Yatış kaydı veritabanında bulunamadı!", "Geçersiz Yatış ID", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (Convert.ToInt32(yHastaObj) != hastaId)
+                {
+                    MessageBox.Show($"#{yId} numaralı Yatış kaydı bu hastaya ait değil!", "Hasta Uyuşmazlığı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 string ySql = seciliFaturaId == -1
                     ? "SELECT COUNT(*) FROM faturalar WHERE yatis_id = @yId;"
                     : "SELECT COUNT(*) FROM faturalar WHERE yatis_id = @yId AND fatura_id <> @id;";
                 var yParams = seciliFaturaId == -1
                     ? new[] { new NpgsqlParameter("@yId", yId) }
                     : new[] { new NpgsqlParameter("@yId", yId), new NpgsqlParameter("@id", seciliFaturaId) };
-                int ySayi = Convert.ToInt32(DbHelper.TekDegerAl(ySql, yParams) ?? 0);
-                if (ySayi > 0)
+                if (Convert.ToInt32(DbHelper.TekDegerAl(ySql, yParams) ?? 0) > 0)
                 {
                     MessageBox.Show("Bu Yatış ID için zaten fatura kaydı bulunuyor.", "Mükerrer Fatura", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
@@ -545,7 +657,7 @@ namespace HastaneYonetimSistemi.Modules
             parent.Controls.Add(MakeLabel(label, 12, y));
             var txt = new TextBox { Font = new Font("Segoe UI", 10.5f), Width = width, Location = new Point(12, y + 20) };
             parent.Controls.Add(txt);
-            y += 56;
+            y += 52;
             return txt;
         }
 
@@ -555,7 +667,7 @@ namespace HastaneYonetimSistemi.Modules
             var cmb = new ComboBox { Font = new Font("Segoe UI", 10.5f), Width = width, Location = new Point(12, y + 20), DropDownStyle = ComboBoxStyle.DropDownList };
             cmb.Items.AddRange(items);
             parent.Controls.Add(cmb);
-            y += 56;
+            y += 52;
             return cmb;
         }
 

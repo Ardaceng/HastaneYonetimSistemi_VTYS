@@ -15,7 +15,7 @@ namespace HastaneYonetimSistemi.Modules
     //   2) yataklar        (yatak_id, oda_id, yatak_numarasi, dolu_mu)
     //   3) yatis_kayitlari (yatis_id, hasta_id, yatak_id, sorumlu_doktor_id, giris_tarihi, cikis_tarihi)
     // =========================================================================
-    public class UcYatanHastaOda : UserControl
+    public class UcYatanHastaOda : UserControl, ISekmeYenilenebilir
     {
         private DataTable dtOdalar = new DataTable();
         private DataTable dtYataklar = new DataTable();
@@ -37,6 +37,8 @@ namespace HastaneYonetimSistemi.Modules
             BuildUI();
             VerileriYukle();
         }
+
+        public void SekmeSecildi() => VerileriYukle();
 
         // =========================================================================
         // 1. VERİTABANINDAN VERİ YÜKLEME
@@ -132,7 +134,15 @@ namespace HastaneYonetimSistemi.Modules
             txtHastaTc = AddFormField(pnlForm, "Hasta TC Kimlik No (11 Hane)", fieldWidth, ref y);
             txtHastaTc.MaxLength = 11;
             txtHastaTc.KeyPress += SadeceRakam_KeyPress;
-            txtHastaTc.TextChanged += (s, e) => TemizleHarfGirdisi(txtHastaTc);
+            txtHastaTc.TextChanged += (s, e) =>
+            {
+                TemizleHarfGirdisi(txtHastaTc);
+                if (txtHastaTc.Text.Length == 11)
+                {
+                    string? ad = DbHelper.HastaAdSoyadGetir(txtHastaTc.Text);
+                    if (!string.IsNullOrEmpty(ad)) txtHastaAdSoyad.Text = ad;
+                }
+            };
 
             txtHastaAdSoyad = AddFormField(pnlForm, "Hasta Ad Soyad", fieldWidth, ref y);
             txtHastaAdSoyad.MaxLength = 80;
@@ -376,46 +386,46 @@ namespace HastaneYonetimSistemi.Modules
 
             object cikisVal = dtpCikisTarihi.Checked ? dtpCikisTarihi.Value.Date : (object)DBNull.Value;
 
-            if (seciliYatisId == -1)
+            try
             {
-                DbHelper.KomutCalistir(
-                    @"INSERT INTO yatis_kayitlari (hasta_id, yatak_id, sorumlu_doktor_id, giris_tarihi, cikis_tarihi)
-                      VALUES (@hId, @yId, @dId, @giris, @cikis);",
-                    new NpgsqlParameter("@hId", hastaId),
-                    new NpgsqlParameter("@yId", secilenYatakId),
-                    new NpgsqlParameter("@dId", doktorId),
-                    new NpgsqlParameter("@giris", dtpGirisTarihi.Value.Date),
-                    new NpgsqlParameter("@cikis", cikisVal));
-            }
-            else
-            {
-                if (eskiYatakId != -1 && eskiYatakId != secilenYatakId)
+                if (seciliYatisId == -1)
                 {
                     DbHelper.KomutCalistir(
-                        "UPDATE yataklar SET dolu_mu = FALSE WHERE yatak_id = @id;",
-                        new NpgsqlParameter("@id", eskiYatakId));
+                        @"INSERT INTO yatis_kayitlari (hasta_id, yatak_id, sorumlu_doktor_id, giris_tarihi, cikis_tarihi)
+                          VALUES (@hId, @yId, @dId, @giris, @cikis);",
+                        new NpgsqlParameter("@hId", hastaId),
+                        new NpgsqlParameter("@yId", secilenYatakId),
+                        new NpgsqlParameter("@dId", doktorId),
+                        new NpgsqlParameter("@giris", dtpGirisTarihi.Value.Date),
+                        new NpgsqlParameter("@cikis", cikisVal));
+                }
+                else
+                {
+                    DbHelper.KomutCalistir(
+                        @"UPDATE yatis_kayitlari
+                          SET hasta_id = @hId, yatak_id = @yId, sorumlu_doktor_id = @dId,
+                              giris_tarihi = @giris, cikis_tarihi = @cikis
+                          WHERE yatis_id = @id;",
+                        new NpgsqlParameter("@hId", hastaId),
+                        new NpgsqlParameter("@yId", secilenYatakId),
+                        new NpgsqlParameter("@dId", doktorId),
+                        new NpgsqlParameter("@giris", dtpGirisTarihi.Value.Date),
+                        new NpgsqlParameter("@cikis", cikisVal),
+                        new NpgsqlParameter("@id", seciliYatisId));
+
+                    if (eskiYatakId != -1 && eskiYatakId != secilenYatakId)
+                        YatakDolulukSenkronizeEt(eskiYatakId);
                 }
 
-                DbHelper.KomutCalistir(
-                    @"UPDATE yatis_kayitlari
-                      SET hasta_id = @hId, yatak_id = @yId, sorumlu_doktor_id = @dId,
-                          giris_tarihi = @giris, cikis_tarihi = @cikis
-                      WHERE yatis_id = @id;",
-                    new NpgsqlParameter("@hId", hastaId),
-                    new NpgsqlParameter("@yId", secilenYatakId),
-                    new NpgsqlParameter("@dId", doktorId),
-                    new NpgsqlParameter("@giris", dtpGirisTarihi.Value.Date),
-                    new NpgsqlParameter("@cikis", cikisVal),
-                    new NpgsqlParameter("@id", seciliYatisId));
+                YatakDolulukSenkronizeEt(secilenYatakId);
+
+                VerileriYukle();
+                FormuTemizle();
             }
-
-            DbHelper.KomutCalistir(
-                "UPDATE yataklar SET dolu_mu = @dolu WHERE yatak_id = @yId;",
-                new NpgsqlParameter("@dolu", aktifYatis),
-                new NpgsqlParameter("@yId", secilenYatakId));
-
-            VerileriYukle();
-            FormuTemizle();
+            catch (PostgresException ex)
+            {
+                MessageBox.Show("Veritabanı hatası: " + ex.MessageText, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void BtnSil_Click(object? sender, EventArgs e)
@@ -424,19 +434,40 @@ namespace HastaneYonetimSistemi.Modules
             if (MessageBox.Show("Seçili yatış kaydı silinecek. Onaylıyor musunuz?", "Silme Onayı",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
-            DbHelper.KomutCalistir(
-                "DELETE FROM yatis_kayitlari WHERE yatis_id = @id;",
-                new NpgsqlParameter("@id", seciliYatisId));
-
-            if (eskiYatakId != -1)
+            try
             {
                 DbHelper.KomutCalistir(
-                    "UPDATE yataklar SET dolu_mu = FALSE WHERE yatak_id = @yId;",
-                    new NpgsqlParameter("@yId", eskiYatakId));
-            }
+                    "DELETE FROM yatis_kayitlari WHERE yatis_id = @id;",
+                    new NpgsqlParameter("@id", seciliYatisId));
 
-            VerileriYukle();
-            FormuTemizle();
+                if (eskiYatakId != -1)
+                    YatakDolulukSenkronizeEt(eskiYatakId);
+
+                VerileriYukle();
+                FormuTemizle();
+            }
+            catch (PostgresException ex) when (ex.SqlState == "23503")
+            {
+                MessageBox.Show("Bu yatış kaydına bağlı fatura veya işlem bulunduğu için silinemez!",
+                    "İlişkili Kayıt Koruması", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (PostgresException ex)
+            {
+                MessageBox.Show("Veritabanı hatası: " + ex.MessageText, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        // Yatağın gerçekten aktif (cikis_tarihi IS NULL) bir hastası olup olmadığını kontrol ederek dolu_mu değerini günceller
+        private static void YatakDolulukSenkronizeEt(int yatakId)
+        {
+            DbHelper.KomutCalistir(@"
+                UPDATE yataklar y
+                SET dolu_mu = EXISTS (
+                    SELECT 1 FROM yatis_kayitlari yk
+                    WHERE yk.yatak_id = y.yatak_id AND yk.cikis_tarihi IS NULL
+                )
+                WHERE y.yatak_id = @yId;",
+                new NpgsqlParameter("@yId", yatakId));
         }
 
         private void FormuTemizle()

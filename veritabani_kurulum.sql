@@ -50,11 +50,9 @@ CREATE TABLE kisiler (
 
 -- 1.2 Alt Tablo (1:1 Kalıtım): hastalar
 CREATE TABLE hastalar (
-    hasta_id        INT PRIMARY KEY REFERENCES kisiler(kisi_id) ON DELETE CASCADE,
-    kan_grubu       VARCHAR(10),
-    acil_durum_kisi VARCHAR(100),
-    acil_durum_tel  VARCHAR(15),
-    sigorta_turu    VARCHAR(30)
+    hasta_id     INT PRIMARY KEY REFERENCES kisiler(kisi_id) ON DELETE CASCADE,
+    kan_grubu    VARCHAR(10),
+    sigorta_turu VARCHAR(30)
 );
 
 -- 2.1 Poliklinikler (Muayene ücreti için hizmet_tarifeleri'ne FK ile bağlı)
