@@ -87,14 +87,28 @@ namespace HastaneYonetimSistemi.Modules
             foreach (DataRow r in dtBekleyen.Rows)
                 cmbRandevu.Items.Add($"{r["tc_kimlik"]} - {r["ad"]}  {r["tarih"]} {r["saat"]}  [ID:{r["randevu_id"]}]");
 
-            // 3. İlaç Listesi (Reçete sekmesindeki ComboBox)
+            // 3. İlaç ve Tahlil Listeleri (PostgreSQL'den canlı çekilir)
             IlaclariYukle();
+            TahlilTurleriniYukle();
         }
 
-        // İlaç Tanımları sekmesinden yeni ilaç eklenip Muayene sekmesine dönüldüğünde ilaç kutusunu tazeler
+        // Sekmeye dönüldüğünde yeni eklenen ilaç ve tahlil/tarife türlerini tazeler
         public void SekmeSecildi()
         {
             IlaclariYukle();
+            TahlilTurleriniYukle();
+        }
+
+        private void TahlilTurleriniYukle()
+        {
+            string eskiTur = cmbTahlilTuru.Text;
+            var dtTurler = DbHelper.SorguCalistir(
+                "SELECT hizmet_adi FROM hizmet_tarifeleri WHERE kategori = 'Tahlil / Görüntüleme' ORDER BY hizmet_adi;");
+            cmbTahlilTuru.Items.Clear();
+            foreach (DataRow r in dtTurler.Rows)
+                cmbTahlilTuru.Items.Add(r["hizmet_adi"]?.ToString() ?? "");
+            int idx = cmbTahlilTuru.FindStringExact(eskiTur);
+            if (idx >= 0) cmbTahlilTuru.SelectedIndex = idx;
         }
 
         private void IlaclariYukle()
@@ -296,10 +310,6 @@ namespace HastaneYonetimSistemi.Modules
                 Location = new Point(10, yt),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
-            cmbTahlilTuru.Items.AddRange(new string[] {
-                "Tam Kan", "Biyokimya", "İdrar Tahlili", "Hormon Paneli",
-                "EKG", "Röntgen", "Ultrason", "Ekokardiyografi (EKO)", "BT (Tomografi)", "MR"
-            });
             cmbTahlilTuru.SelectedIndexChanged += (s, e) => TahlilTuruneGoreFormuAyarla();
             pnlT.Controls.Add(cmbTahlilTuru);
             yt += 44;
@@ -862,8 +872,12 @@ namespace HastaneYonetimSistemi.Modules
 
         private static bool GoruntulemeTahliliMi(string tur)
         {
-            return tur == "EKG" || tur == "Röntgen" || tur == "Ultrason"
-                || tur == "Ekokardiyografi (EKO)" || tur == "BT (Tomografi)" || tur == "MR";
+            return tur.StartsWith("EKG", StringComparison.OrdinalIgnoreCase)
+                || tur.StartsWith("Röntgen", StringComparison.OrdinalIgnoreCase)
+                || tur.StartsWith("Ultrason", StringComparison.OrdinalIgnoreCase)
+                || tur.StartsWith("Ekokardiyografi", StringComparison.OrdinalIgnoreCase)
+                || tur.StartsWith("BT", StringComparison.OrdinalIgnoreCase)
+                || tur.StartsWith("MR", StringComparison.OrdinalIgnoreCase);
         }
 
         // Laboratuvar tahlillerinde Referans Aralığı aktif & önerili; Görüntüleme/EKG'de devre dışı bırakılır.
@@ -884,14 +898,16 @@ namespace HastaneYonetimSistemi.Modules
                 txtReferansAraligi.Enabled = true;
                 if (string.IsNullOrWhiteSpace(txtReferansAraligi.Text))
                 {
-                    txtReferansAraligi.Text = tur switch
-                    {
-                        "Tam Kan" => "WBC: 4.5-11.0 / HGB: 12-16 g/dL",
-                        "Biyokimya" => "Glukoz: 70-100 mg/dL",
-                        "İdrar Tahlili" => "pH: 4.5-8.0, Protein: Negatif",
-                        "Hormon Paneli" => "TSH: 0.4-4.0 mIU/L",
-                        _ => ""
-                    };
+                    if (tur.StartsWith("Tam Kan", StringComparison.OrdinalIgnoreCase))
+                        txtReferansAraligi.Text = "WBC: 4.5-11.0 / HGB: 12-16 g/dL";
+                    else if (tur.StartsWith("Biyokimya", StringComparison.OrdinalIgnoreCase))
+                        txtReferansAraligi.Text = "Glukoz: 70-100 mg/dL";
+                    else if (tur.StartsWith("İdrar", StringComparison.OrdinalIgnoreCase))
+                        txtReferansAraligi.Text = "pH: 4.5-8.0, Protein: Negatif";
+                    else if (tur.StartsWith("Hormon", StringComparison.OrdinalIgnoreCase))
+                        txtReferansAraligi.Text = "TSH: 0.4-4.0 mIU/L";
+                    else if (tur.Contains("D Vitamini", StringComparison.OrdinalIgnoreCase))
+                        txtReferansAraligi.Text = "30 - 100 ng/mL";
                 }
             }
         }

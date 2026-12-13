@@ -481,7 +481,7 @@ namespace HastaneYonetimSistemi.Modules
         // =====================================================================
         public static UcTanimEkrani FiyatTarifesi() => new UcTanimEkrani("HİZMET & FİYAT TARİFESİ",
             new[] {
-                new AlanTanimi { Ad = "Kategori", Secenekler = new[] { "Muayene", "Tahlil / Görüntüleme", "Oda (Günlük)" } },
+                new AlanTanimi { Ad = "Kategori", Secenekler = new[] { "Tahlil / Görüntüleme", "Oda (Günlük)" } },
                 new AlanTanimi { Ad = "Hizmet / Ürün Adı" },
                 new AlanTanimi { Ad = "Birim Fiyat (₺)", SadeceOndalik = true },
             },
@@ -489,7 +489,9 @@ namespace HastaneYonetimSistemi.Modules
                 SELECT tarife_id AS ""ID"", kategori AS ""Kategori"",
                        hizmet_adi AS ""Hizmet / Ürün Adı"",
                        birim_fiyat AS ""Birim Fiyat (₺)""
-                FROM hizmet_tarifeleri ORDER BY kategori, hizmet_adi;"),
+                FROM hizmet_tarifeleri
+                WHERE kategori <> 'Muayene'
+                ORDER BY kategori, hizmet_adi;"),
             dbEkle: d =>
             {
                 decimal fiyat = decimal.TryParse(d[2].Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out var f) ? f : 0m;
