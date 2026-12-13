@@ -1,25 +1,4 @@
--- Görünümler
-
-CREATE OR REPLACE VIEW vw_hasta_listesi AS
-SELECT k.kisi_id AS hasta_id, k.tc_kimlik, k.ad, k.soyad,
-       k.dogum_tarihi, k.cinsiyet, h.kan_grubu, h.sigorta_turu, k.telefon
-FROM hastalar h
-JOIN kisiler k ON h.hasta_id = k.kisi_id;
-
-CREATE OR REPLACE VIEW vw_randevu_detay AS
-SELECT r.randevu_id, k.tc_kimlik AS hasta_tc,
-       (k.ad || ' ' || k.soyad) AS hasta_ad_soyad,
-       p.poliklinik_adi,
-       (d.unvan || ' ' || dk.ad || ' ' || dk.soyad) AS doktor_adi,
-       r.randevu_tarihi, r.randevu_saati, r.durum
-FROM randevular r
-JOIN hastalar h ON r.hasta_id = h.hasta_id
-JOIN kisiler k ON h.hasta_id = k.kisi_id
-JOIN doktorlar d ON r.doktor_id = d.doktor_id
-JOIN kisiler dk ON d.doktor_id = dk.kisi_id
-JOIN poliklinikler p ON d.poliklinik_id = p.poliklinik_id;
-
---İşlevler
+-- İşlevler ve Saklı Yordamlar
 
 -- Seçilen Polikliniğe Ait Doktorları Getiren Fonksiyon (UcRandevu.cs)
 CREATE OR REPLACE FUNCTION fn_poliklinik_doktorlari_getir(p_poliklinik_adi VARCHAR)
@@ -33,21 +12,6 @@ BEGIN
     JOIN poliklinikler p ON d.poliklinik_id = p.poliklinik_id
     WHERE p.poliklinik_adi = p_poliklinik_adi
     ORDER BY k.ad, k.soyad;
-END;
-$$ LANGUAGE plpgsql;
-
--- Doktorun Belirli Tarihteki Aktif Randevu Sayısını Döndüren Fonksiyon (UcRandevu.cs)
-CREATE OR REPLACE FUNCTION fn_doktor_gunluk_randevu_sayisi(p_doktor_id INT, p_tarih DATE)
-RETURNS INT AS $$
-DECLARE
-    v_sayi INT;
-BEGIN
-    SELECT COUNT(*) INTO v_sayi
-    FROM randevular
-    WHERE doktor_id = p_doktor_id
-      AND randevu_tarihi = p_tarih
-      AND durum <> 'İptal';
-    RETURN v_sayi;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -102,13 +66,12 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Toplam Fatura Tutarı Hesaplama Fonksiyonu: Muayene + Tahlil + İlaç + Yatış (UcVezneFatura.cs)
+-- Toplam Fatura Tutarı Hesaplama Fonksiyonu: Muayene + Tahlil + Yatış (Reçete ilaçları dış eczaneden alınır)
 CREATE OR REPLACE FUNCTION fn_fatura_tutar_hesapla(p_muayene_id INT, p_yatis_id INT)
 RETURNS NUMERIC(10, 2) AS $$
 DECLARE
     v_muayene_ucret NUMERIC(10, 2) := 0;
     v_tahlil_ucret  NUMERIC(10, 2) := 0;
-    v_ilac_ucret    NUMERIC(10, 2) := 0;
     v_yatis_ucret   NUMERIC(10, 2) := 0;
 BEGIN
     IF p_muayene_id IS NOT NULL THEN
@@ -126,22 +89,13 @@ BEGIN
         FROM tahlil_sonuclari t
         LEFT JOIN hizmet_tarifeleri ht ON t.tarife_id = ht.tarife_id
         WHERE t.muayene_id = p_muayene_id;
-
-        SELECT COALESCE(SUM(ri.kutu_adedi * COALESCE(ht.birim_fiyat, 75.00)), 0)
-        INTO v_ilac_ucret
-        FROM recete_ilaclari ri
-        JOIN receteler rec ON ri.recete_id = rec.recete_id
-        JOIN ilaclar i ON ri.ilac_id = i.ilac_id
-        LEFT JOIN hizmet_tarifeleri ht ON i.tarife_id = ht.tarife_id
-        WHERE rec.muayene_id = p_muayene_id;
     END IF;
 
     IF p_yatis_id IS NOT NULL THEN
         v_yatis_ucret := fn_yatis_ucret_hesapla(p_yatis_id);
     END IF;
 
-    RETURN COALESCE(v_muayene_ucret, 0) + COALESCE(v_tahlil_ucret, 0)
-         + COALESCE(v_ilac_ucret, 0) + COALESCE(v_yatis_ucret, 0);
+    RETURN COALESCE(v_muayene_ucret, 0) + COALESCE(v_tahlil_ucret, 0) + COALESCE(v_yatis_ucret, 0);
 END;
 $$ LANGUAGE plpgsql;
 

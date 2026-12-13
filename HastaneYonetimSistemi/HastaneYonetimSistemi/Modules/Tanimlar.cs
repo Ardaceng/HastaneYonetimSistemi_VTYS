@@ -361,7 +361,7 @@ namespace HastaneYonetimSistemi.Modules
             dbSil: id => DbHelper.KomutCalistir("DELETE FROM kisiler WHERE kisi_id=@id;", new NpgsqlParameter("@id", id)));
 
         // =====================================================================
-        // 5. İLAÇ TANIMLARI (ilaclar + hizmet_tarifeleri otomatik kutu fiyatı senkron)
+        // 5. İLAÇ TANIMLARI (Reçete katalog tanımı — dış eczaneden alınır, hastane faturasına yansımaz)
         // =====================================================================
         public static UcTanimEkrani Ilac() => new UcTanimEkrani("İLAÇ TANIMLARI",
             new[] {
@@ -369,46 +369,27 @@ namespace HastaneYonetimSistemi.Modules
                 new AlanTanimi { Ad = "Barkod", SadeceRakam = true, MaxUzunluk = 20 },
                 new AlanTanimi { Ad = "Etken Madde" },
                 new AlanTanimi { Ad = "Kullanım Şekli" },
-                new AlanTanimi { Ad = "Kutu Fiyatı (₺)", SadeceOndalik = true },
             },
             dbYukle: () => DbHelper.SorguCalistir(@"
-                SELECT i.ilac_id AS ""ID"", i.ilac_adi AS ""İlaç Adı"",
-                       COALESCE(i.barkod, '') AS ""Barkod"",
-                       COALESCE(i.etken_madde, '') AS ""Etken Madde"",
-                       COALESCE(i.kullanim_sekli, '') AS ""Kullanım Şekli"",
-                       COALESCE(ht.birim_fiyat, 100.00) AS ""Kutu Fiyatı (₺)""
-                FROM ilaclar i
-                LEFT JOIN hizmet_tarifeleri ht ON i.tarife_id = ht.tarife_id
-                ORDER BY i.ilac_adi;"),
-            dbEkle: d =>
-            {
-                decimal fiyat = FiyatCoz(d[4], 100m);
-                int tarifeId = TarifeSenkronla("İlaç (Kutu)", d[0].Trim(), fiyat);
-                DbHelper.KomutCalistir(
-                    "INSERT INTO ilaclar (ilac_adi, barkod, etken_madde, kullanim_sekli, tarife_id) VALUES (@ad, @barkod, @etken, @kullanim, @tId);",
-                    new NpgsqlParameter("@ad", d[0].Trim()),
-                    new NpgsqlParameter("@barkod", d[1]),
-                    new NpgsqlParameter("@etken", d[2]),
-                    new NpgsqlParameter("@kullanim", d[3]),
-                    new NpgsqlParameter("@tId", tarifeId));
-            },
-            dbGuncelle: (id, d) =>
-            {
-                decimal fiyat = FiyatCoz(d[4], 100m);
-                object? eskiTarifeObj = DbHelper.TekDegerAl("SELECT tarife_id FROM ilaclar WHERE ilac_id = @id;",
-                    new NpgsqlParameter("@id", id));
-                int? eskiTarifeId = (eskiTarifeObj == null || eskiTarifeObj == DBNull.Value) ? null : Convert.ToInt32(eskiTarifeObj);
-                int tarifeId = TarifeSenkronla("İlaç (Kutu)", d[0].Trim(), fiyat, eskiTarifeId, "ilaclar");
-
-                DbHelper.KomutCalistir(
-                    "UPDATE ilaclar SET ilac_adi=@ad, barkod=@barkod, etken_madde=@etken, kullanim_sekli=@kullanim, tarife_id=@tId WHERE ilac_id=@id;",
-                    new NpgsqlParameter("@ad", d[0].Trim()),
-                    new NpgsqlParameter("@barkod", d[1]),
-                    new NpgsqlParameter("@etken", d[2]),
-                    new NpgsqlParameter("@kullanim", d[3]),
-                    new NpgsqlParameter("@tId", tarifeId),
-                    new NpgsqlParameter("@id", id));
-            },
+                SELECT ilac_id AS ""ID"", ilac_adi AS ""İlaç Adı"",
+                       COALESCE(barkod, '') AS ""Barkod"",
+                       COALESCE(etken_madde, '') AS ""Etken Madde"",
+                       COALESCE(kullanim_sekli, '') AS ""Kullanım Şekli""
+                FROM ilaclar
+                ORDER BY ilac_adi;"),
+            dbEkle: d => DbHelper.KomutCalistir(
+                "INSERT INTO ilaclar (ilac_adi, barkod, etken_madde, kullanim_sekli) VALUES (@ad, @barkod, @etken, @kullanim);",
+                new NpgsqlParameter("@ad", d[0].Trim()),
+                new NpgsqlParameter("@barkod", d[1]),
+                new NpgsqlParameter("@etken", d[2]),
+                new NpgsqlParameter("@kullanim", d[3])),
+            dbGuncelle: (id, d) => DbHelper.KomutCalistir(
+                "UPDATE ilaclar SET ilac_adi=@ad, barkod=@barkod, etken_madde=@etken, kullanim_sekli=@kullanim WHERE ilac_id=@id;",
+                new NpgsqlParameter("@ad", d[0].Trim()),
+                new NpgsqlParameter("@barkod", d[1]),
+                new NpgsqlParameter("@etken", d[2]),
+                new NpgsqlParameter("@kullanim", d[3]),
+                new NpgsqlParameter("@id", id)),
             dbSil: id => DbHelper.KomutCalistir("DELETE FROM ilaclar WHERE ilac_id=@id;", new NpgsqlParameter("@id", id)));
 
         // =====================================================================
@@ -500,7 +481,7 @@ namespace HastaneYonetimSistemi.Modules
         // =====================================================================
         public static UcTanimEkrani FiyatTarifesi() => new UcTanimEkrani("HİZMET & FİYAT TARİFESİ",
             new[] {
-                new AlanTanimi { Ad = "Kategori", Secenekler = new[] { "Muayene", "Tahlil / Görüntüleme", "Oda (Günlük)", "İlaç (Kutu)" } },
+                new AlanTanimi { Ad = "Kategori", Secenekler = new[] { "Muayene", "Tahlil / Görüntüleme", "Oda (Günlük)" } },
                 new AlanTanimi { Ad = "Hizmet / Ürün Adı" },
                 new AlanTanimi { Ad = "Birim Fiyat (₺)", SadeceOndalik = true },
             },

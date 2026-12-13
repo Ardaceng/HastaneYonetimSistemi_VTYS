@@ -253,7 +253,16 @@ namespace HastaneYonetimSistemi.Modules
             foreach (DataGridViewRow row in dgvYataklar.Rows)
             {
                 bool dolu = row.Cells["Durum"].Value?.ToString() == "Dolu";
-                row.DefaultCellStyle.BackColor = dolu ? Color.FromArgb(255, 230, 230) : Color.FromArgb(230, 255, 230);
+                if (ThemeColors.KoyuMod)
+                {
+                    row.DefaultCellStyle.BackColor = dolu ? Color.FromArgb(78, 28, 34) : Color.FromArgb(20, 62, 48);
+                    row.DefaultCellStyle.ForeColor = ThemeColors.TextLight;
+                }
+                else
+                {
+                    row.DefaultCellStyle.BackColor = dolu ? Color.FromArgb(255, 230, 230) : Color.FromArgb(230, 255, 230);
+                    row.DefaultCellStyle.ForeColor = ThemeColors.TextDark;
+                }
             }
         }
 

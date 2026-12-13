@@ -327,23 +327,6 @@ namespace HastaneYonetimSistemi.Modules
                     hesaplananToplam += ucret;
                     dtDetay.Rows.Add("Tahlil", "tahlil_sonuclari", r["tahlil_turu"].ToString(), ucret);
                 }
-
-                // 3) Reçete İlaç Ücretleri (recete_ilaclari -> ilaclar -> hizmet_tarifeleri)
-                var dtI = DbHelper.SorguCalistir(@"
-                    SELECT i.ilac_adi, ri.kutu_adedi,
-                           (ri.kutu_adedi * COALESCE(ht.birim_fiyat, 75.00)) AS ucret
-                    FROM recete_ilaclari ri
-                    JOIN receteler rec ON ri.recete_id = rec.recete_id
-                    JOIN ilaclar i ON ri.ilac_id = i.ilac_id
-                    LEFT JOIN hizmet_tarifeleri ht ON i.tarife_id = ht.tarife_id
-                    WHERE rec.muayene_id = @id;",
-                    new NpgsqlParameter("@id", mId));
-                foreach (DataRow r in dtI.Rows)
-                {
-                    decimal ucret = Convert.ToDecimal(r["ucret"]);
-                    hesaplananToplam += ucret;
-                    dtDetay.Rows.Add("Reçete / İlaç", "recete_ilaclari", $"{r["ilac_adi"]} — {r["kutu_adedi"]} Kutu", ucret);
-                }
             }
 
             if (int.TryParse(yatisId, out int yId))

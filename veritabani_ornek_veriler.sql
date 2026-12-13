@@ -32,17 +32,7 @@ INSERT INTO hizmet_tarifeleri (tarife_id, kategori, hizmet_adi, birim_fiyat) VAL
 -- Oda Tarifeleri (3 Tip)
 (19, 'Oda (Günlük)',         'Standart Oda (Günlük)',                       750.00),
 (20, 'Oda (Günlük)',         'VIP Oda (Günlük)',                           1800.00),
-(21, 'Oda (Günlük)',         'Yoğun Bakım (Günlük)',                       3000.00),
--- İlaç (Kutu) Tarifeleri (9 Adet)
-(22, 'İlaç (Kutu)',          'Parol 500mg',                                  75.00),
-(23, 'İlaç (Kutu)',          'Augmentin 1g',                                180.00),
-(24, 'İlaç (Kutu)',          'Beloc Zok 50mg',                              220.00),
-(25, 'İlaç (Kutu)',          'Majezik 100mg',                               110.00),
-(26, 'İlaç (Kutu)',          'Coraspin 100mg',                               65.00),
-(27, 'İlaç (Kutu)',          'Nexium 40mg',                                 160.00),
-(28, 'İlaç (Kutu)',          'Nurofen Cold',                                125.00),
-(29, 'İlaç (Kutu)',          'Ventolin İnhaler',                            190.00),
-(30, 'İlaç (Kutu)',          'Arveles 25mg',                                 95.00);
+(21, 'Oda (Günlük)',         'Yoğun Bakım (Günlük)',                       3000.00);
 
 -- Kişiler
 INSERT INTO kisiler (kisi_id, tc_kimlik, ad, soyad, dogum_tarihi, cinsiyet, telefon) VALUES
@@ -205,20 +195,20 @@ INSERT INTO doktor_nobetleri (nobet_id, personel_id, nobet_tarihi, baslangic_saa
 (9,  25, CURRENT_DATE + 4, '08:00', '16:00'),
 (10, 27, CURRENT_DATE + 4, '16:00', '00:00');
 
--- İlaçlar
+-- İlaçlar (Reçete kayıtları için; hastane faturasına yansıtılmaz)
 INSERT INTO ilaclar (ilac_id, ilac_adi, barkod, etken_madde, kullanim_sekli, tarife_id) VALUES
-(1,  'Parol 500mg',         '8699540010011', 'Parasetamol',         'Ağızdan (Tok)',  22),
-(2,  'Augmentin 1g',        '8699522090125', 'Amoksisilin',         'Ağızdan (Tok)',  23),
-(3,  'Beloc Zok 50mg',      '8699786030042', 'Metoprolol',          'Ağızdan (Sabah)',24),
-(4,  'Majezik 100mg',       '8699514010099', 'Flurbiprofen',        'Ağızdan (Tok)',  25),
-(5,  'Coraspin 100mg',      '8699546010101', 'Asetilsalisilik Asit','Ağızdan (Tok)',  26),
-(6,  'Nexium 40mg',         '8699786010202', 'Esomeprazol',         'Ağızdan (Aç)',   27),
-(7,  'Nurofen Cold',        '8699555010303', 'İbuprofen',           'Ağızdan (Tok)',  28),
-(8,  'Ventolin İnhaler',    '8699522050404', 'Salbutamol',          'İnhalasyon',     29),
-(9,  'Arveles 25mg',        '8699832010505', 'Deksketoprofen',      'Ağızdan (Tok)',  30),
-(10, 'Aferin Forte',        '8699514020606', 'Parasetamol + Klor.', 'Ağızdan (Tok)',  22),
-(11, 'Klamoks BID 1g',      '8699570090707', 'Amoksisilin + Klav.', 'Ağızdan (Tok)',  23),
-(12, 'Dolorex 50mg',        '8699540030808', 'Diklofenak Potasyum', 'Ağızdan (Tok)',  25);
+(1,  'Parol 500mg',         '8699540010011', 'Parasetamol',          'Ağızdan (Tok)',   NULL),
+(2,  'Augmentin 1g',        '8699522090125', 'Amoksisilin',          'Ağızdan (Tok)',   NULL),
+(3,  'Beloc Zok 50mg',      '8699786030042', 'Metoprolol',           'Ağızdan (Sabah)', NULL),
+(4,  'Majezik 100mg',       '8699514010099', 'Flurbiprofen',         'Ağızdan (Tok)',   NULL),
+(5,  'Coraspin 100mg',      '8699546010101', 'Asetilsalisilik Asit', 'Ağızdan (Tok)',   NULL),
+(6,  'Nexium 40mg',         '8699786010202', 'Esomeprazol',          'Ağızdan (Aç)',    NULL),
+(7,  'Nurofen Cold',        '8699555010303', 'İbuprofen',            'Ağızdan (Tok)',   NULL),
+(8,  'Ventolin İnhaler',    '8699522050404', 'Salbutamol',           'İnhalasyon',      NULL),
+(9,  'Arveles 25mg',        '8699832010505', 'Deksketoprofen',       'Ağızdan (Tok)',   NULL),
+(10, 'Aferin Forte',        '8699514020606', 'Parasetamol + Klor.',  'Ağızdan (Tok)',   NULL),
+(11, 'Klamoks BID 1g',      '8699570090707', 'Amoksisilin + Klav.',  'Ağızdan (Tok)',   NULL),
+(12, 'Dolorex 50mg',        '8699540030808', 'Diklofenak Potasyum',  'Ağızdan (Tok)',   NULL);
 
 -- Reçeteler
 INSERT INTO receteler (recete_id, muayene_id, barkod_no, yazilma_tarihi, gecerlilik_suresi) VALUES
@@ -300,13 +290,13 @@ INSERT INTO yatis_kayitlari (yatis_id, hasta_id, yatak_id, sorumlu_doktor_id, gi
 TRUNCATE TABLE faturalar RESTART IDENTITY CASCADE;
 
 INSERT INTO faturalar (fatura_id, hasta_id, muayene_id, yatis_id, toplam_tutar, odeme_durumu, fatura_tarihi) VALUES
-(1,  2,  1,    NULL, 1310.00, 'Ödendi',   CURRENT_DATE),     -- 450 + 250 + 300 + (2*75+160)
-(2,  4,  2,    NULL, 1735.00, 'Ödendi',   CURRENT_DATE),     -- 600 + 200 + 650 + (220+65)
-(3,  6,  3,    4,    8780.00, 'Ödenmedi', CURRENT_DATE - 1), -- 550 + 1500 + 350 + (2*110+160) + 6000
-(4,  7,  4,    NULL, 1185.00, 'Ödendi',   CURRENT_DATE),     -- 500 + 250 + (2*180+75)
-(5,  9,  5,    5,    4840.00, 'Ödenmedi', CURRENT_DATE - 1), -- 550 + 1100 + (2*95) + 3000
-(6,  10, 6,    NULL, 1675.00, 'Ödendi',   CURRENT_DATE),     -- 650 + 450 + 500 + 75
-(7,  11, 7,    6,    5140.00, 'Ödenmedi', CURRENT_DATE),     -- 600 + 150 + 500 + (110+180) + 3600
+(1,  2,  1,    NULL, 1000.00, 'Ödendi',   CURRENT_DATE),     -- 450 + 250 + 300
+(2,  4,  2,    NULL, 1450.00, 'Ödendi',   CURRENT_DATE),     -- 600 + 200 + 650
+(3,  6,  3,    4,    8400.00, 'Ödenmedi', CURRENT_DATE - 1), -- 550 + 1500 + 350 + 6000
+(4,  7,  4,    NULL,  750.00, 'Ödendi',   CURRENT_DATE),     -- 500 + 250
+(5,  9,  5,    5,    4650.00, 'Ödenmedi', CURRENT_DATE - 1), -- 550 + 1100 + 3000
+(6,  10, 6,    NULL, 1600.00, 'Ödendi',   CURRENT_DATE),     -- 650 + 450 + 500
+(7,  11, 7,    6,    4850.00, 'Ödenmedi', CURRENT_DATE),     -- 600 + 150 + 500 + 3600
 (8,  12, 8,    NULL,  500.00, 'Ödendi',   CURRENT_DATE - 1), -- 500
 (9,  1,  NULL, 1,    2250.00, 'Ödenmedi', CURRENT_DATE),     -- 3 * 750
 (10, 3,  NULL, 2,    3750.00, 'Ödendi',   CURRENT_DATE);     -- 5 * 750
